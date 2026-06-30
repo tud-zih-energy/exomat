@@ -58,3 +58,46 @@ pub fn main(estimate: Option<Option<u64>>, full: bool) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rstest::{fixture, rstest};
+    use tempfile::TempDir;
+
+    #[fixture]
+    fn src_skeleton() -> TempDir {
+        let temp_dir = TempDir::new().unwrap();
+        let source = ExperimentSource::create_skeleton(temp_dir.path().join("source")).unwrap();
+
+        std::fs::write(source.envs_dir().join("0.env"), "FOO=bar\n").unwrap();
+        std::fs::write(source.envs_dir().join("1.env"), "FOO=baz\n").unwrap();
+
+        temp_dir
+    }
+
+    #[rstest]
+        fn summary_no_source() {
+            let tmpdir = TempDir::new().unwrap();
+            let tmpdir = tmpdir.path().to_path_buf();
+            std::env::set_current_dir(&tmpdir).unwrap();
+
+            assert!(main(None, false).is_err())
+        }
+
+    #[rstest]
+    fn summary_e2e(src_skeleton: TempDir) {
+        std::env::set_current_dir(&src_skeleton.path()).unwrap();
+
+            assert!(main(None, false).is_err());
+
+            assert!(main(Some(None), false).is_ok());
+            assert!(main(Some(Some(0)), false).is_ok());
+            assert!(main(Some(Some(1)), false).is_ok());
+
+            assert!(main(None, true).is_ok());
+            assert!(main(Some(None), true).is_ok());
+            assert!(main(Some(Some(0)), true).is_ok());
+            assert!(main(Some(Some(1)), true).is_ok());
+    }
+}
