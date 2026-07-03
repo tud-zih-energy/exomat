@@ -76,7 +76,10 @@ fn run_main(args: Cli) -> Result<()> {
         } => exomat::harness::env::main(add, append, remove),
         Commands::MakeTable { output } => bin::make_table::main(output),
         Commands::Series { subcommand } => bin::series::main(subcommand),
-        Commands::Summary { estimate, full } => bin::summary::main(estimate, full),
+        Commands::Summary {
+            estimated_per_run,
+            estimated_repetitions,
+        } => bin::summary::main(estimated_per_run, estimated_repetitions),
         Commands::Completion { shell } => bin::completion::main(shell),
         Commands::CsvHelper {
             format,
