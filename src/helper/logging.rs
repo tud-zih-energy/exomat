@@ -90,6 +90,8 @@ pub fn setup_global_logger<T: clap_verbosity_flag::LogLevel>(stderr_verbosity: V
 pub fn run_cmd_forwards_output(experiment: &str, mut cmd: Command) -> Result<Output> {
     use std::io::BufRead;
 
+    trace!("using full command: {cmd:?}");
+
     let mut cmd = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())

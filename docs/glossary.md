@@ -1,7 +1,8 @@
 # Glossary
+
 ## Experiment files and directories
 ```bash
-# experiment source folder
+# experiment source directory
 [experiment]/
   |-> .exomat_source
   |-> template/
@@ -11,155 +12,131 @@
   |    |-> 0.env
   |    |-> foobar.env
   |    \-> [...]
-  \-> ...
+  \-> [...]
 
-# experiment series folder
-[experiment]-YYYY-MM-DD-HH-MM-SS
+# experiment series directory (the default name is shown)
+[experiment]-YYYY-MM-DD-HH-MM-SS/
   |-> .exomat_series
-  |   # .src/ directory
+  |   # backup of the experiment source
   |-> .src/
-  |    |-> .exomat_source_cp
+  |    |-> .exomat_source_copy
   |    |-> template/
-  |    |    \-> run.sh
+  |    |    |-> run.sh
+  |    |    \-> [...]
+  |    |-> envs/
+  |    |    \-> [...]
   |    \-> [...]
-  |   # runs/ directory
+  |   # experiment runs
   \-> runs/
-       |   # experiment run folder
-       |-> run_[env_name]_rep[repetition1]
+       |-> run[num]_[env_name]_rep[repetition]/
        |    |-> .exomat_run
        |    |-> run.sh
        |    |-> environment.env
-       |    | # experiment output / out_ file
+       |    |-> exomat_source -> [original experiment source]
+       |    |   # written when the run starts/finishes
+       |    |-> out_exomat_start_timestamp
+       |    |-> out_exomat_run_exit_code
+       |    |   # experiment output
        |    |-> out_[var]
        |    \-> [...]
-       |   # experiment run folder
-       |-> run_[env_name]_rep[repetition2]
-       |    |-> .exomat_run
-       |    |-> run.sh
-       |    |-> environment.env
-       |    | # experiment output / out_ file
-       |    |-> out_[var]
-       |    \-> [...]
-       |   # experiment run folder
-       |-> run_[...]
-       \-> exomat.log
-```
----
-
-An experiment run can generate multiple `Observation`s (e.g. multiple power readings during a single run).
-In experiment runs with multiple `Observation`s, the `out_`-files will contain multiple values separated by newlines.
-
-For example, given the following `out_`-files inside of an experiment run:
-```bash
-# run[...]/out_duration
-0
-1
-2
-3
-
-# run[...]/out_value
-42
-69
-420
-67
-
-# run[...]/out_constant
-hello world
-```
-This experiment run contains the `Observation`s:
-```notest
-[
-  [0, 42, hello world],
-  [1, 69, hello world],
-  [2, 420, hello world],
-  [3, 67, hello world]
-]
+       \-> [...]
 ```
 
-**A few important things:**
-1. If there are multiple `Observation`s in a run, then every `out_`-file has to contain either 1 or as many values/lines as every other `out_`-file
-2. The nth `Observation` in an experiment run is made of the nth line of every out_ file
-3. If there are multiple `Observation`s and there are `out_`-files with only a single value, every `Observation` has that same, single, value
-
+The marker files identify directories to `exomat`.
+Commands such as `env` and `make-table` search the current directory and its parents for the appropriate marker, so they can also be invoked from a nested directory.
 
 ### Experiment Source
-An experiment source is a folder. The name of the folder is the name of the experiment.
-The ex-o-mat makes no assumption about the relationship between different experiment sources. To it, every experiment source is 100% different.
+An experiment source is a directory whose name is the experiment's name.
+Exomat makes no assumption about relationships between different experiment sources.
 
-The structure of an experiment source folder can be seen above.
+`template/` contains the files needed to run the experiment.
+It must contain an executable `run.sh`, which is started for every experiment run.
+The complete contents of `template/`, including additional files and subdirectories, are copied into each run directory.
 
-`template` contains the files needed to run the experiment. It atleast needs to contain a `run.sh` file which is the script started on every experiment. Beyond that, it can contain as many files as you like.
+Because these files are copied many times, `template/` should only contain files that define the run environment.
+Large executables and input data should normally live outside the experiment source, although this is not enforced.
 
-As the files in `template` are copied many times, it should only contain files for defining the run environment of the experiment. Executables, input data and the like should be stored outside of the experiment folder. However, everyone is free to shoot themselves in the foot with GiBs of template folders, so this rule is not actively enforced.
-
-> Corollary: Static files should probably live outside the experiment directory.
-
-`envs` contains the environment files (named `[something].env`) for the different runs of the experiment. Environment files are used to define different configurations of an experiment, such as  "Turbofrequencies enabled" and "Turbofrequencies disabled", for example.
-All environment files are structured as a list of assignments:
+`envs/` contains one `[something].env` file per experiment run ("configuration").
+The file name without its `.env` suffix becomes `[env_name]` in the run directory name.
+Environment files contain assignments:
 
 ```bash
 FOO=BAR
 BLA=BLUB
 ```
 
-Every experiment has to have an `envs` folder, even if it contains just one empty .env file.
+Every experiment source has an `envs/` directory, even if it contains only one empty `.env` file.
 
 ### Experiment Series
-Running an experiment produces an experiment series folder. It's structure can be seen above.
+Running an experiment produces an experiment series directory.
+Its default name is `[experiment]-YYYY-MM-DD-HH-MM-SS`; `exomat run --output` can select another name.
 
-The `.src` folder contains a complete copy of the `[experiment]`.
-It is designated as a backup in case the original source gets lost.
-It is writeable, in order to not interfere with `rm -r` of the whole experiment series folder.
-It is hidden, in order to dissuade users from interacting/changing it.
-It contains a special marker file, which prevents it from being passed to the `run` subcommand directly.
+The `.src/` directory is a backup copy of the experiment source.
+Its `.exomat_source` marker is replaced by `.exomat_source_copy`, preventing the backup from accidentally being passed to `exomat run` as a source.
+It is hidden to discourage modification, but remains writable so the series can be removed normally.
+Runs are created from the original source, not from this backup.
 
-The `runs` folder contains the separate runs of the experiment.
+The `runs/` directory contains one directory per environment and repetition.
+Run names use zero-based numbers:
+For 1000 runs, they run from `run000` through `run999`.
+On generation, the runs are shuffled -- there is no connection between context and run number.
+They are then executed from run 0 onwards.
 
-The repetition numbers in the name of an experiment series are expanded, so that all numbers have the same length, making it easier to sort the folders.
-If 1000 repetitions are given. the numbers run 000-...-023-...-999, not 0-...-23-...-999.
+Repetitions are annotated using non-padded, zero-based numbers.
+For 100 repetitions they run from `rep0` through `rep99`.
+They have no impact on execution order.
 
-`exomat run` does not give any output from the `run.sh` script it executes.
-Stderr and stdout are passed through as log messages. Enable `-v` to show.
-Any log messages during the experiment is written to `exomat.log`.
+Each run contains a copy of `template/`, an `environment.env` file, and an `.exomat_run` marker.
+The persisted environment includes `EXOMAT_REPETITION`.
+`EXOMAT_EXP_SOURCE_DIR` is added only to the child process environment when the run starts; it is not written to `environment.env`.
 
-## Environments
-If a function contains one of the following words, this is what you can expect:
+Additionally, a symlink `exomat_source` is injected into every run, which points to the original experiment source.
+It is therefore distinct from the series' `.src/` backup.
 
-name                    | meaning                                         | possible use
-------------------------|-------------------------------------------------|---------------------
-`env`                   | A single `NAME=value` pair                      |
-`env_var`               | The `NAME` of an env                            |
-`env_val`               | The `value` of an env                           |
-`env_list`              | A list of all possible `values` for each `NAME` |
-`environment`           | A list of `NAME=value` pairs                    | content of an .env file
-`environment_list`      | A list of `(NAME, value)` pairs                 | dotenvy vars
-`environment_container` | A list of environments                          | directory of .env files
-`exomat_environment`    | An environment with variables set by exomat     |
+Execution writes two internal output files:
+- `out_exomat_start_timestamp`: UTC Unix timestamp written immediately before the script starts
+- `out_exomat_run_exit_code`: numeric exit code written after the script finishes
 
-## Types and Structs
-There are different types and structs defined by the exomat.
-As to not confuse them, here is a list of all defined types/structs:
+The script's stdout and stderr are forwarded as debug log messages.
+To view them, appen `-v` to the exomat invocation.
 
-> These names should never be used for anything other than what they describe here
+## Logfile `exomat.log`
+When calling `exomat run`, all log messages are written to `exomat.log` in the directory of the series.
+(For `exomat run --trial`, `exomat.log` is placed in the generated run directory.)
 
-### Structs
-name                 | module     | description
----------------------|------------|---------------
-Environment          | env        | Content of one `.env`-file
-EnvironmentContainer | env        | List of `.env`-files
-ExomatEnvironment    | env        | List of Exomat-internal environment variables
-ExperimentSource     | experiment | Internal representation of an Experiment Source
-ExperimentSeries     | experiment | Internal representation of an Experiment Series
-ExperimentRun        | experiment | Internal representation of an Experiment Run
-OutFile              | experiment | Internal representation of an `out_`-file
-OutList              | experiment | List of `out_`-files
+## Output files and table rows
+Files whose names start with `out_` contain values collected by `make-table`.
+The remainder of the file name becomes the column name.
+This also applies to the two internal output files described above.
 
-> Some structs have iterator implementations. They use separate structs, called `[struct]Iter`. They are not listed here.
+An experiment run can generate multiple table rows (for example, multiple power readings during one run) by writing multiple newline-separated values to its `out_` files.
+For example:
 
-### Type Definitions
-name                    | module     | alias                           | description
-------------------------|------------|---------------------------------|--------------
-Result                  | error      | `Result<T, Error>`              | Exomat return type
-Observation             | experiment | `HashMap<String, String>`       | One row of values across all `out_`-files in an Experiment Run
-EnvList                 | env        | `HashMap<String, Vec<String>>`  | Lists all possible `values` for each `NAME` (see `env_list`)
-EnvironmentLocationList | env        | `HashMap<PathBuf, Environment>` | Maps File Paths to Environments
+```bash
+# run_[...]/out_duration
+0
+1
+2
+3
+
+# run_[...]/out_value
+42
+69
+420
+67
+
+# run_[...]/out_constant
+hello world
+```
+
+Together with the run's environment variables, these files produce the following output rows:
+
+| `duration` | `value` | `constant`    |
+| ---------- | ------- | ------------- |
+| 0          | 42      | ′hello world′ |
+| 1          | 69      | ′hello world′ |
+| 2          | 420     | ′hello world′ |
+| 3          | 67      | ′hello world′ |
+
+An `out_` file must contain either a single, or the maximum number of lines.
+Vice-versa: Two multi-line files with different line counts will cause an error.

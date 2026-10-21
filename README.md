@@ -13,7 +13,8 @@ Download a binary from the [releases page](https://github.com/tud-zih-energy/exo
 - `skeleton`: Create a new experiment
 - `env`: Modify environment variables/parameters available in experiments
 - `run`: Execute an experiment
-- `make-table`: Collect all results into a csv file
+- `make-table`: Collect all results into a CSV file
+- `csv-helper`: Convert CSV data into `out_` files or experiment environments
 - `completion`: Generate shell completions
 
 also see `--help`
@@ -26,7 +27,7 @@ $ source <(exomat completion)
 
 # create experiment source
 $ exomat skeleton loadavg
-[2025-02-31 13:33:37.420] [info] Experiment harness created under loadavg
+[...]
 
 # run.sh is the entry point for your script
 # the entire template directory will be replicated for each experiment configuration
@@ -42,7 +43,7 @@ EOF
 # from inside loadavg dir
 $ exomat env --add NCPUS 1 2 3 4
 
-# call withouth arguments to show all configurations
+# call without arguments to show all configurations
 $ exomat env
 [2025-02-31 13:33:37.420] [info] 4 env files found
 ┌───────┬───────┐
@@ -70,70 +71,58 @@ The environment variables will be loaded, and then `run.sh` executed from this n
 
 ```bash
 # test a random configuration
+# (creates one run directory in the system temporary directory)
 $ exomat run loadavg --trial
 [...]
-[loadavg] returned:
-Successful
 
 # actually run experiment
 $ exomat run loadavg --repetitions 3
 [...]
-[2025-02-31 13:33:37.420] [info] Created new experiment series dir at /tmp/loadavg-2025-02-31-13-33-37
-[2025-02-31 13:33:37.420] [info] Starting experiment runs for /tmp/loadavg
-[2025-02-31 13:33:37.420] [info] run_2_rep0 finished successfully with exit status: 0
-[...]
-[00:00:00] [####################] 12/12 (0s)
+[00:00:00] [===================>] 12/12 (0s)
 
-# there is now one dir per configuarion in `runs`
+# there is now one dir per configuration and repetition in `runs`
 $ ls loadavg-2025-02-31-13-33-37/runs
 run_0_rep0 run_0_rep1 run_0_rep2 run_1_rep0 [...]
 ```
 
 ### Collect Results
 If the `run.sh` creates a file `out_myvar`, its content can be extracted with `exomat make-table`.
-Variables configures via `exomat env` will automatically be included.
+Variables configured via `exomat env` will automatically be included.
 
 ```bash
 $ cd loadavg-2025-02-31-13-33-37
 $ exomat make-table
-[2025-02-31 13:33:37.420] [info] Collected output for 2 keys
-[2025-02-31 13:33:37.420] [info] Found keys: ["myval", "NCPUS"]
+[2025-02-31 13:33:37.420] [info] table written to /tmp/loadavg-2025-02-31-13-33-37/loadavg-2025-02-31-13-33-37.csv
 
 $ cat loadavg-2025-02-31-13-33-37.csv
-myval,NCPUS
-value,2
-value,1
-value,4
-value,3
+EXOMAT_REPETITION,NCPUS,exomat_run_exit_code,exomat_start_timestamp,myvar
+0,1,0,1765353200,value
+[...]
 ```
 
-> Note: If an `out_`-file is empty, it will still be recorded with "NA" as its value.
+The internal start timestamp and exit code are also stored as `out_` files, so they
+appear in the CSV. If a column is missing from some rows, its value there is `NA`.
+An empty `out_` file will be omitted in its entirety.
 
 ## Reserved Environment Variables
 Some environment variable names are reserved by `exomat`. When running an
 experiment `exomat` will silently overwrite them:
 
-Var             | Content
-----------------|---------------------------------
-$EXP_SOURCE_DIR | Absolute location of the experiment source directory
-$REPETITION     | The nth repetition of an experiment source (defined per experiment run)
+| Var                      | Content                                                                 |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `$EXOMAT_REPETITION`     | Zero-based repetition number of the experiment run                      |
+| `$EXOMAT_EXP_SOURCE_DIR` | Absolute path to the original exomat source directory                   |
+
+`EXOMAT_REPETITION` is persisted in each run's `environment.env`.
+`EXOMAT_EXP_SOURCE_DIR` is only added to the environment of the running script (i.e., not stored in `environment.env`).
+Additionally, an `exomat_source` symlink is placed inside every run directory,
+pointing to the original source it was spawned from.
 
 ## Logging
 The amount of log content on your console can be configured using the `-v` or `-q` flag.
 Specify `-v` multiple times to increase verbosity.
 
-> The progress bar printed by `exomat run` is not affected by this option. It will always be printed.
-
-### Log Files
-The `exomat run` command produces three different log files found under `[series]/runs/`.
-- `exomat.log`: Log output from the exomat itself with timestamps (all levels)
-    - Environment variables used for a run
-    - Start of a run
-    - End of a run
-    - Exit code of a run
-    - stderr & stdout output of run
-
-> This log content is also not affected by `-v` or `-q`.
+Stdout and stderr from `run.sh` are forwarded as debug log messages, so use `-v` to display them.
 
 ## Contributing
 Install pre-commit hooks with `pre-commit install`.

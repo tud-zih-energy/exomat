@@ -6,13 +6,18 @@ set -euo pipefail
 # Put your experiment code here.                                    #
 #####################################################################
 
-# All output will be passed through as log messages, which are stored in exomat.log.
+# Stdout and stderr are forwarded as debug log messages (visible with -v).
 echo "It is now: $(date)"
 
 # For the make-table command to work, create output files like this.
 # All files with "out_$NAME" will be scraped.
 cat /proc/loadavg | awk '{print $1}' > out_loadavg_1min
 cat /proc/uptime | awk '{print $1}' > out_uptime.s
+
+# There is a symlink `exomat_source` pointing to the source directory.
+# Use it to find files that can be re-used across configurations (programs,
+# scripts, input datasets...)
+echo "This was generated form the source at: $(readlink -f exomat_source)"
 
 # Any env you defined in envs/*.env will be available to this script.
 # (There is no additional setup/command required within this script.)

@@ -6,7 +6,9 @@ pub mod bin {
     pub mod cli_structure;
     pub mod completion;
     pub mod csv_helper;
+    pub mod make_table;
     pub mod run;
+    pub mod skeleton;
 }
 
 // fixtures are not exported by exomat, hence they are re-imported here
@@ -52,14 +54,16 @@ fn run_main(args: Cli) -> Result<()> {
             trial,
             output,
             repetitions,
-        } => bin::run::main(experiment, trial, output, repetitions),
-        Commands::Skeleton { experiment } => exomat::harness::skeleton::main(&experiment),
+            ff,
+            no_ff,
+        } => bin::run::main(experiment, trial, output, repetitions, ff || !no_ff),
+        Commands::Skeleton { experiment } => bin::skeleton::main(&experiment),
         Commands::Env {
             add,
             append,
             remove,
         } => exomat::harness::env::main(add, append, remove),
-        Commands::MakeTable { output } => exomat::harness::table::main(output),
+        Commands::MakeTable { output } => bin::make_table::main(output),
         Commands::Completion { shell } => bin::completion::main(shell),
         Commands::CsvHelper {
             format,
