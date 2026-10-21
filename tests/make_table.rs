@@ -30,8 +30,7 @@ fn smoketest_make_table() {
         .unwrap()
         .args(&["-C", "exp_out", "make-table"])
         .assert()
-        .success()
-        .stderr(predicate::str::contains(VAR_NAME));
+        .success();
 
     let csv_content =
         std::fs::read_to_string(workspace.path().join("exp_out").join("exp_out.csv")).unwrap();

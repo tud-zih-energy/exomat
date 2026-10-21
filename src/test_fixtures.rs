@@ -2,7 +2,6 @@ use rstest::fixture;
 use std::collections::HashMap;
 use tempfile::TempDir;
 
-use crate::experiment::out_file::{OutFile, OutList};
 use crate::harness::env::{EnvList, Environment};
 use crate::helper::{
     archivist::{create_harness_dir, create_harness_file},
@@ -172,8 +171,10 @@ pub fn filled_series_run_na() -> TempDir {
 
     std::fs::File::create(run_rep_dir_0.join(RUN_RUN_FILE)).unwrap();
     std::fs::File::create(run_rep_dir_0.join(RUN_ENV_FILE)).unwrap();
+    std::fs::File::create(run_rep_dir_0.join(MARKER_RUN)).unwrap();
     std::fs::File::create(run_rep_dir_1.join(RUN_RUN_FILE)).unwrap();
     std::fs::File::create(run_rep_dir_1.join(RUN_ENV_FILE)).unwrap();
+    std::fs::File::create(run_rep_dir_1.join(MARKER_RUN)).unwrap();
 
     std::fs::File::create(run_rep_dir_0.join("out_empty")).unwrap();
 
@@ -262,16 +263,22 @@ pub fn env_1a() -> Environment {
     Environment::from(vec![("1".to_string(), "a".to_string())])
 }
 
+/// generates an Environment with `A: "1"`
+#[fixture]
+pub fn env_a1() -> Environment {
+    Environment::from(vec![("A".to_string(), "1".to_string())])
+}
+
+/// generates an Environment with `FOO: "foo"`
+#[fixture]
+pub fn env_foo() -> Environment {
+    Environment::from(vec![("FOO".to_string(), "foo".to_string())])
+}
+
 /// generates an EnvList with `1: ["a"]`
 #[fixture]
 pub fn envlist_1a() -> EnvList {
     HashMap::from([("1".to_string(), vec!["a".to_string()])])
-}
-
-/// generates an OutList with `1: ["a"]`
-#[fixture]
-pub fn outlist_1a() -> OutList {
-    OutList::try_from(vec![OutFile::new("1", vec!["a".to_string()])]).unwrap()
 }
 
 /// generates an EnvList with `2: ["b"]`
@@ -286,22 +293,10 @@ pub fn envlist_empty_string() -> EnvList {
     HashMap::from([("VAR".to_string(), vec!["".to_string()])])
 }
 
-/// generates an Outlist with `VAR: [""]`
-#[fixture]
-pub fn outlist_empty_string() -> OutList {
-    OutList::try_from(vec![OutFile::new("VAR", vec!["".to_string()])]).unwrap()
-}
-
 /// generates an EnvList with `VAR: []`
 #[fixture]
 pub fn envlist_one_var_no_val() -> EnvList {
     HashMap::from([("VAR".to_string(), vec![])])
-}
-
-/// generates an OutList with `VAR: []`
-#[fixture]
-pub fn outlist_one_var_no_val() -> OutList {
-    OutList::try_from(vec![OutFile::new("VAR", vec![])]).unwrap()
 }
 
 /// generates an EnvList with `VAR: ["VAL"]`
@@ -353,16 +348,6 @@ pub fn envlist_mixed_weird() -> EnvList {
         ),
         ("VAR2".to_string(), vec![String::new(), "a,b".to_string()]),
     ])
-}
-
-/// generates an OutList with `VAR1: ["VALUE", "baz"], VAR2: ["", "a,b"]`
-#[fixture]
-pub fn outlist_mixed_weird() -> OutList {
-    OutList::try_from(vec![
-        OutFile::new("VAR1", vec!["VALUE".to_string(), "baz".to_string()]),
-        OutFile::new("VAR2", vec![String::new(), "a,b".to_string()]),
-    ])
-    .unwrap()
 }
 
 /// generates a Vector with `[A, B]`
@@ -576,4 +561,29 @@ pub fn setup_run_dir() -> TempDir {
     std::fs::write(&run.join("out_word"), "one\ntwo").unwrap();
 
     tmp_run
+}
+
+#[fixture]
+pub fn template_dir() -> TempDir {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    let dir = tempfile::tempdir().expect("Could not create tempdir");
+
+    let mut run_file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .mode(0o755)
+        .open(&dir.path().join(RUN_RUN_FILE))
+        .unwrap();
+    run_file
+        .write_all(include_bytes!("./harness/run.sh.template"))
+        .unwrap();
+
+    let subdir = dir.path().join("subdir");
+    std::fs::create_dir(&subdir).unwrap();
+    std::fs::write(&subdir.join("file"), "").unwrap();
+    std::fs::write(&dir.path().join("file"), "").unwrap();
+
+    dir
 }

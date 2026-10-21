@@ -44,8 +44,9 @@ pub enum Commands {
     /// Uses the following structure:
     ///
     /// EXPERIMENT/
+    ///   |-> .exomat_source [EMPTY]
     ///   |-> template/
-    ///   |    \-> run.sh [EMPTY, EXECUTABLE]
+    ///   |    \-> run.sh [FROM TEMPLATE, EXECUTABLE]
     ///   \-> envs/
     ///        \-> 0.env [EMPTY]
     #[command(verbatim_doc_comment)]
@@ -70,15 +71,13 @@ pub enum Commands {
         /// given values.
         ///
         /// For example, if `0.env` contains `FOO=bar` and `1.env`
-        /// contains `FOO=foo` before you execute `exomat harness env --add BAZ 42 69`,
+        /// contains `FOO=foo` before you execute `exomat env --add BAZ 42 69`,
         /// the following files will be present after execution:
         /// - 0.env with `FOO=bar`, `BAZ=42`
         /// - 1.env with `FOO=foo`, `BAZ=42`
         /// - 2.env with `FOO=bar`, `BAZ=69`
         /// - 3.env with `FOO=foo`, `BAZ=69`
         /// > The order of files created does not necessarily represent reality
-        ///
-        /// Aborts if the variable is already defined or if it's reserved by the exomat (see README).
         #[arg(short = 'a', long, num_args = 2..)]
         add: Vec<Vec<String>>,
 
@@ -92,12 +91,12 @@ pub enum Commands {
         /// not be deleted. If a given value is already set, it will be skipped.
         ///
         /// For example, if `0.env` contains `FOO=bar, BAR=42` and `1.env`
-        /// contains `FOO=foo, BAR=42` before you execute `exomat harness env --append BAZ 69`,
+        /// contains `FOO=foo, BAR=42` before you execute `exomat env --append BAR 69`,
         /// the following files will be present after execution:
-        /// - 0.env with `FOO=bar`, `BAZ=42`
-        /// - 1.env with `FOO=foo`, `BAZ=42`
-        /// - 2.env with `FOO=bar`, `BAZ=69`
-        /// - 3.env with `FOO=foo`, `BAZ=69`
+        /// - 0.env with `FOO=bar`, `BAR=42`
+        /// - 1.env with `FOO=foo`, `BAR=42`
+        /// - 2.env with `FOO=bar`, `BAR=69`
+        /// - 3.env with `FOO=foo`, `BAR=69`
         /// > The order of files created does not necessarily represent reality
         #[arg(short = 'A', long, num_args = 2..)]
         append: Vec<Vec<String>>,
@@ -111,7 +110,7 @@ pub enum Commands {
         /// Specify as many values as you want. Duplicate values will be skipped.
         ///
         /// For example, if `0.env` contains `FOO=bar, BAR=42` and `1.env`
-        /// contains `FOO=foo, BAR=42` before you execute `exomat harness env --remove BAZ`,
+        /// contains `FOO=foo, BAR=42` before you execute `exomat env --remove BAR`,
         /// the following files will be present after execution:
         /// - 0.env with `FOO=bar`
         /// - 1.env with `FOO=foo`
@@ -121,40 +120,47 @@ pub enum Commands {
     },
 
     /// Execute an experiment from an experiment directory
+    ///
+    /// Log messages are written to exomat.log in generated directory (also see --output).
     Run {
-        /// Path to the experiment to run. Try PWD if not given.
+        /// Path to the experiment source to run.
         ///
-        /// This is the path to a folder whose content conforms to the standards
-        /// defined in `docs/harness.md`.
+        /// This is the path to a directory which has been created by `exomat skeleton`.
         #[clap()]
         experiment: PathBuf,
 
         /// Start a trial run of the experiment.
         ///
-        /// Executes one run of an experiment with one env combination. The resulting
-        /// experiment series directory can then be found in `/tmp`.
+        /// Executes one run of an experiment with one randomly selected env combination.
+        /// The resulting experiment run directory is created in the system temporary
+        /// directory and remains there for inspection. Its exit status determines
+        /// whether this command succeeds.
         ///
-        /// The exomat will then report on:
-        /// - exit code of `run.sh`
-        /// - content of any out_$NAME files
-        ///
-        /// Custom output directories and repetition counts will be ignored.
-        #[arg(short = 't', long, default_value_t = false)]
+        /// Custom output directories and repetition is incompatible.
+        #[arg(short = 't', long, default_value_t = false, conflicts_with_all = ["output", "repetitions"])]
         trial: bool,
 
         /// Output folder.
         ///
-        /// Sets a specific output directory instead of `[experiment]-YYYY-MM-DD-HH-MM-SS`.
+        /// Sets a specific output directory instead of default `[experiment]-YYYY-MM-DD-HH-MM-SS`.
         #[arg(short = 'o', long)]
         output: Option<PathBuf>,
 
-        /// Number of runs per experiment.
+        /// Number of runs per environment.
         ///
         /// This defines the number of directories inside the `[output]/runs/`
         /// directory. Each repetition will create a folder in the format `run_[env_name]_rep[Number]`.
         /// This format cannot be customized.
         #[arg(short = 'r', long, default_value_t = 1)]
-        repetitions: u64,
+        repetitions: u32,
+
+        /// Stop the experiment after the first failed run (default).
+        #[arg(long, conflicts_with = "no_ff")]
+        ff: bool,
+
+        /// Continue running remaining environments after a failed run.
+        #[arg(long, conflicts_with = "ff")]
+        no_ff: bool,
     },
 
     /// Parses values from multiple output files into one file.
@@ -184,8 +190,8 @@ pub enum Commands {
     /// E.g., your template/run.sh may contain:
     ///
     /// ```bash
-    /// ../helpers/my-program --duration $DURATION --option $OPTION --csv my-data.csv
-    /// exomat csv-helper --format csv --input my-data.csv
+    /// ./exomat_source/helpers/my-program --duration $DURATION --option $OPTION --csv-output my-data.csv
+    /// exomat csv-helper --format out --input my-data.csv
     /// ```
     ///
     /// out_ files will be created in current directory.
@@ -194,6 +200,8 @@ pub enum Commands {
     /// Generate one .env file per row in CSV.
     ///
     /// Will generate new extra environments, old ones will not be touched!
+    /// (Exception: *iff* there is only the default environment from exomat skeleton, it will be
+    /// removed. See --no-rm-default-env)
     ///
     /// Will detect location of envs based on current pwd.
     #[command(verbatim_doc_comment)]

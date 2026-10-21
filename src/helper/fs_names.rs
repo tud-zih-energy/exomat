@@ -12,11 +12,16 @@ pub const SRC_README: &str = "README";
 // experiment series folder
 pub const SERIES_SRC_DIR: &str = ".src";
 pub const SERIES_RUNS_DIR: &str = "runs";
-pub const SERIES_EXOMAT_LOG: &str = "exomat.log";
 
 // experiment run folder
 pub const RUN_RUN_FILE: &str = "run.sh";
 pub const RUN_ENV_FILE: &str = "environment.env";
+pub const RUN_OUT_EXOMAT_START_TIMESTAMP: &str = "out_exomat_start_timestamp";
+pub const RUN_OUT_EXOMAT_RUN_EXIT_CODE: &str = "out_exomat_run_exit_code";
+pub const RUN_SOURCE_SYMLINK_NAME: &str = "exomat_source";
+
+// log file name, can be in series (exomat run) or run (exomat run --trial)
+pub const EXOMAT_LOG: &str = "exomat.log";
 
 // names for marker files
 pub const MARKER_SRC: &str = ".exomat_source";
@@ -29,9 +34,6 @@ pub const TEST_RUN_REP_DIR0: &str = "run_x_rep0";
 pub const TEST_RUN_REP_DIR1: &str = "run_x_rep1";
 pub const TEST_RUN_REP_DIR2: &str = "run_y_rep0";
 pub const TEST_RUN_REP_DIR3: &str = "run_y_rep4";
-
-// required files in a structure
-pub const REQUIRED_RUN_FILES: [&str; 3] = [MARKER_RUN, RUN_ENV_FILE, RUN_RUN_FILE];
 
 /// Returns the last part of a path (which is the file-/directory name).
 ///

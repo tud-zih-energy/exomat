@@ -20,6 +20,8 @@
 
             # tests are not built for nix sandbox
             doCheck = false;
+
+            useNextest = true;
           }) {};
 
         exomat_static = (self.overlays.default final prev.pkgsStatic).exomat;
