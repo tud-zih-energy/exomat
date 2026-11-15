@@ -115,9 +115,10 @@ impl ExperimentRun {
         let start_timestamp_file = self.location().join(RUN_OUT_EXOMAT_START_TIMESTAMP);
         let exit_code_file = self.location().join(RUN_OUT_EXOMAT_RUN_EXIT_CODE);
 
-        match start_timestamp_file.is_file() {
-            false => Ok(RunStatus::NotStarted),
-            true => match std::fs::read_to_string(exit_code_file)?.parse::<u8>() {
+        match (start_timestamp_file.is_file(), exit_code_file.is_file()) {
+            (false, false) => Ok(RunStatus::NotStarted),
+            (true, false) => Ok(RunStatus::StartedButNotFinished),
+            (true, true) => match std::fs::read_to_string(exit_code_file)?.parse::<u8>() {
                 Ok(0) => Ok(RunStatus::Success),
                 Ok(exit_code) => Ok(RunStatus::ExitNonZero(exit_code)),
                 Err(err) => Err(Error::HarnessRunError {
@@ -127,6 +128,10 @@ impl ExperimentRun {
                     ),
                 }),
             },
+            (false, true) => Err(Error::HarnessRunError {
+                    experiment: self.run_name().to_string(),
+                    err: "start timestamp missing, but exit code written to disk -- wtf?!".to_string(),
+            }),
         }
     }
 
@@ -418,6 +423,7 @@ exit {return_code}
     #[case(RunStatus::StartedButNotFinished)]
     #[case(RunStatus::Success)]
     #[case(RunStatus::ExitNonZero(42))]
+    #[traced_test]
     fn read_status_from_disk(
         mut run_with_handles: RunWithHandles,
         #[case] given_status: RunStatus,

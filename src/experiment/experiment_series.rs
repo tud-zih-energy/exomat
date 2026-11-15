@@ -64,44 +64,16 @@ impl ExperimentSeries {
         todo!();
     }
 
-    /// Return a string describing the overall success of the Experiment Series
-    ///
-    /// - If any Experiment Run in self.runs failed, return `Failed. Reason: [...]`
-    /// - If all Experiment Runs were successful, return `Successful`
-    /// - If any Experiment Run has not been executed or its status in Unknown, return `Cannot determine run status`
+    /// Summarize status of all runs of series
     pub fn series_status(&self) -> Result<SeriesStatus> {
-        todo!("move status into separate struct");
-        let runs_total = self.runs.len();
-        let runs_success = self
+        Ok(self
             .runs
             .iter()
-            .filter(|run| matches!(run.status(), Ok(RunStatus::Success)))
-            .count();
-        let runs_not_started = self
-            .runs
-            .iter()
-            .filter(|run| matches!(run.status(), Ok(RunStatus::NotStarted)))
-            .count();
-        let runs_failed = runs_total - runs_not_started - runs_success;
-
-        let failure_desc = self
-            .runs
-            .iter()
-            .filter_map(|run| {
-                let run_name = run.run_name();
-                let run_location = run
-                    .location()
-                    .display();
-                match run.status() {
-                    Err(err) => Some(format!("failed to read status of {run_name} at {run_location}: {err}")),
-                    Ok(RunStatus::NotStarted) | Ok(RunStatus::Success) => None,
-                    Ok(RunStatus::ExitNonZero(exit_code)) => Some(format!(
-                            "run {run_name} at {run_location} exited non-zero, please review logs. exit code: {exit_code}")),
-                }}
-            )
-            .fold(String::new(), |a, b| a + "\n" + b.as_str());
-
-        format!("{runs_success}/{runs_total} successful, {runs_not_started}/{runs_not_started} not started, {runs_failed}/{runs_total} failed{failure_desc}")
+            .map(|run| run.status())
+            .collect::<Result<Vec<_>>>()?
+            .into_iter()
+            .map(SeriesStatus::from)
+            .sum())
     }
 
     /// Generate Experiment Runs based on the current Experiment Series
