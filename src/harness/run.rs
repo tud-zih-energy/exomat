@@ -27,12 +27,11 @@ pub fn experiment(
 ) -> Result<()> {
     let output = match output {
         Some(x) => x,
-        None => ExperimentSeries::generate_series_filepath(experiment.location())?,
+        None => todo!(),
     };
 
-    let mut series = ExperimentSeries::try_from(experiment)?;
-    series.generate_runs()?;
-    series.persist(&output)?;
+    // let mut series = ExperimentSeries::try_from(experiment)?;
+    let mut series: ExperimentSeries = todo!("rework");
 
     execute_exp_repetitions(&mut series, is_trial)
 }
@@ -97,10 +96,10 @@ fn execute_exp_repetitions(series: &mut ExperimentSeries, is_trial: bool) -> Res
 
     tracing::Span::current().pb_tick(); // show on 0th repetition
 
-    let experiment_name = series.series_name()?;
+    let experiment_name = series.series_name();
     info!("Starting experiment runs for {experiment_name}");
 
-    for run in series.runs.iter_mut() {
+    for run in series.runs()? {
         trace!("Using envs: {:?}", run.env());
 
         run.execute()?;
@@ -147,13 +146,12 @@ mod tests {
             // src.set_exomat_envs(ExomatEnvironment::new(&exp_source, 1));
             // src.persist(&exp_source).unwrap();
 
-            let mut ser = ExperimentSeries::try_from(&src).unwrap();
-            ser.generate_runs().unwrap();
-            ser.persist(&exp_series).unwrap();
+            // let mut ser = ExperimentSeries::try_from(&src).unwrap();
+            let mut ser: ExperimentSeries = todo!("rework");
 
             // run experiment
-            assert_eq!(ser.runs().len(), 1);
-            let run: &ExperimentRun = ser.runs().first().unwrap();
+            assert_eq!(ser.runs().unwrap().len(), 1);
+            let run: &ExperimentRun = ser.runs().unwrap().first().unwrap();
 
             run.execute().unwrap();
         }

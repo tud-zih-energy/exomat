@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use tracing::debug;
+use tracing::{debug, trace, warn};
 
 use crate::experiment::FileReader;
 use crate::helper::archivist::create_harness_file;
@@ -49,9 +49,24 @@ impl ExperimentSource {
     /// A reference to the map of Environments with their file names as keys
     ///
     /// Stores the content of `[experiment]/SRC_ENV_DIR/`
-    pub fn envs(&self) -> &crate::harness::env::EnvironmentLocationList {
-        todo!("remove or refactor")
-        // &self.envs
+    pub fn envs(&self) -> Result<crate::harness::env::EnvironmentLocationList> {
+        let mut env_locations = crate::harness::env::EnvironmentLocationList::new();
+        for entry in std::fs::read_dir(self.envs_dir())? {
+            let entry = entry?;
+            let path = entry.path();
+
+            if !path.is_file() {
+                warn!("non-file in envs dir; skipping");
+                continue;
+            }
+
+            use crate::harness::env::Environment;
+            trace!("loading env from {}", path.display());
+            let env = Environment::try_from(&path)?;
+            env_locations.insert(path, env);
+        }
+
+        Ok(env_locations)
     }
 
     /// Returns the directory name of the Experiment Source.
@@ -64,12 +79,6 @@ impl ExperimentSource {
             ))?
             .to_string_lossy()
             .to_string())
-    }
-
-    /// A reference to the internal variables of this Experiment Source
-    pub fn exomat_envs(&self) -> &crate::harness::env::ExomatEnvironment {
-        todo!("remove or refactor")
-        // &self.exomat_envs
     }
 
     /// Location of the Experiment Source in the Filesystem
@@ -129,7 +138,7 @@ pub mod tests {
     fn skeleton_regular() {
         let work_dir = TempDir::new().unwrap();
         let new_dir = work_dir.path().join("new_dir");
-        ExperimentSource::create_skeleton(new_dir.clone()).unwrap();
+        let src = ExperimentSource::create_skeleton(new_dir.clone()).unwrap();
 
         assert!(new_dir.join("envs").is_dir());
         assert!(new_dir.join("envs").join("0.env").is_file());
@@ -138,6 +147,9 @@ pub mod tests {
         assert!(run_file_path.is_file());
         let run_file_content = read_to_string(&run_file_path).unwrap();
         assert_eq!(run_file_content, include_str!("../harness/run.sh.template"));
+
+        let envs = src.envs().unwrap();
+        assert_eq!(1, envs.len());
     }
 
     #[test]

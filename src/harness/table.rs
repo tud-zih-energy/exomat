@@ -37,23 +37,24 @@ pub fn main(output: Option<PathBuf>) -> Result<()> {
     // collect all output from every run in series_dir
     let reader = ExperimentSeries::parse(&series_dir)?;
 
-    let keys = [reader.env_keys()?, reader.output_keys()].concat();
-    info!("Collected output for {} keys", keys.len());
-    info!("Found keys: {:?}", keys);
-
-    // output file will be "series_dir/[series_dir].csv"
-    let out_file = output.unwrap_or_else(|| {
-        let mut f = PathBuf::from(
-            series_dir
-                .file_name()
-                .expect("Could not read experiment series name"),
-        );
-        f.set_extension("csv");
-        f
-    });
-
-    // serialize data and write to file
-    reader.to_csv(&series_dir.join(out_file))
+    todo!("rework with series-external reader");
+    // let keys = [reader.env_keys()?, reader.output_keys()].concat();
+    // info!("Collected output for {} keys", keys.len());
+    // info!("Found keys: {:?}", keys);
+    //
+    // // output file will be "series_dir/[series_dir].csv"
+    // let out_file = output.unwrap_or_else(|| {
+    //     let mut f = PathBuf::from(
+    //         series_dir
+    //             .file_name()
+    //             .expect("Could not read experiment series name"),
+    //     );
+    //     f.set_extension("csv");
+    //     f
+    // });
+    //
+    // // serialize data and write to file
+    // reader.to_csv(&series_dir.join(out_file))
 }
 
 #[cfg(test)]

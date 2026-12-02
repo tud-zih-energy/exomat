@@ -5,6 +5,7 @@ use crate::harness::env::{Environment, ExomatEnvironment, ENV_NAME_EXP_SOURCE_DI
 
 use crate::helper::{
     archivist::{create_harness_dir, create_harness_file},
+    cp_recursive_content,
     errors::{Error, Result},
     fs_names::*,
 };
@@ -49,25 +50,6 @@ impl ExperimentRun {
                 entry: run_dir.to_string_lossy().to_string(),
                 reason: "dir already exists".to_string(),
             });
-        }
-
-        fn cp_recursive_content(src_dir: &Path, dst_dir: &Path) -> Result<()> {
-            for entry in std::fs::read_dir(src_dir)? {
-                let entry = entry?;
-                let entry_src = entry.path();
-                let entry_dst = dst_dir.join(entry.file_name());
-
-                if entry_src.is_dir() {
-                    trace!("traversing into {}", entry_src.display());
-                    std::fs::create_dir(&entry_dst)?;
-                    cp_recursive_content(&entry_src, &entry_dst)?;
-                } else if entry_src.is_file() || entry_src.is_symlink() {
-                    trace!("copying {} to {}", entry_src.display(), entry_dst.display());
-                    std::fs::copy(&entry_src, &entry_dst)?;
-                }
-            }
-
-            Ok(())
         }
 
         std::fs::create_dir(&run_dir).map_err(|err| Error::HarnessCreateError {

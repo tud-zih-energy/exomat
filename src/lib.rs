@@ -12,12 +12,7 @@ pub mod harness {
 
 pub mod experiment;
 
-pub mod helper {
-    pub mod archivist;
-    pub mod errors;
-    pub mod fs_names;
-    pub mod logging;
-}
+pub mod helper;
 
 #[cfg(test)]
 pub mod test_fixtures;

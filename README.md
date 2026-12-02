@@ -113,10 +113,12 @@ value,3
 Some environment variable names are reserved by `exomat`. When running an
 experiment `exomat` will silently overwrite them:
 
-Var             | Content
-----------------|---------------------------------
-$EXP_SOURCE_DIR | Absolute location of the experiment source directory
-$REPETITION     | The nth repetition of an experiment source (defined per experiment run)
+| Var                      | Content                                                                 |
+| ------------------------ | ----------------------------------------------------------------------- |
+| `$EXOMAT_REPETITION`     | The nth repetition of an experiment source (defined per experiment run) |
+| `$EXOMAT_EXP_SOURCE_DIR` | Absolute path to exomat source dir                                      |
+
+Additionally, there is a symlink `exomat_source` placed inside every run directory, pointing to the source it was spawned from.
 
 ## Logging
 The amount of log content on your console can be configured using the `-v` or `-q` flag.

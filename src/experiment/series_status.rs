@@ -1,4 +1,5 @@
 use super::experiment_run::RunStatus;
+use crate::helper::errors::{Error, Result};
 use derive_more::{Add, Display, Sum};
 
 /// Aggregated counts over multiple `RunStatus` values
@@ -20,6 +21,11 @@ pub struct SeriesStatus {
 impl SeriesStatus {
     pub fn total(&self) -> usize {
         self.not_started + self.not_finished + self.success + self.failed
+    }
+
+    /// return true iff there are zero not_started, not_finished & failed runs
+    pub fn all_success(&self) -> bool {
+        self.total() == self.success
     }
 }
 
@@ -43,5 +49,17 @@ impl From<RunStatus> for SeriesStatus {
                 ..Self::default()
             },
         }
+    }
+}
+
+impl TryFrom<Vec<Result<RunStatus>>> for SeriesStatus {
+    type Error = Error;
+    fn try_from(vec_res_status: Vec<Result<RunStatus>>) -> Result<Self> {
+        Ok(vec_res_status
+            .into_iter()
+            .collect::<Result<Vec<RunStatus>>>()?
+            .into_iter()
+            .map(SeriesStatus::from)
+            .sum())
     }
 }

@@ -3,7 +3,7 @@ use crate::experiment::{
     experiment_run::RunStatus, out_file::OutFile, CsvWriter, ExperimentRun, ExperimentSource,
     FileReader, FileWriter,
 };
-use crate::harness::env::{Environment, ExomatEnvironment};
+use crate::harness::env::{Environment, ExomatEnvironment, ENV_NAME_REPETITION};
 use crate::helper::{
     archivist::{copy_harness_dir, create_harness_dir, create_harness_file},
     errors::{Error, Result},
@@ -12,9 +12,11 @@ use crate::helper::{
 
 use chrono::Local;
 use csv::Writer;
-use log::{debug, error, info, trace};
+use indicatif::ProgressStyle;
 use rand::seq::SliceRandom;
 use std::path::{Path, PathBuf};
+use tracing::{debug, error, info, info_span, trace, warn};
+use tracing_indicatif::span_ext::IndicatifSpanExt;
 
 /// Container for an Experiment Series
 ///
@@ -26,27 +28,7 @@ use std::path::{Path, PathBuf};
 /// 3. `for run in series.runs.iter_mut() { run.execute(); }`
 #[derive(Debug, PartialEq)]
 pub struct ExperimentSeries {
-    pub source: ExperimentSource,
-    pub path: Option<PathBuf>,
-    pub runs: Vec<ExperimentRun>,
-}
-
-impl TryFrom<&ExperimentSource> for ExperimentSeries {
-    type Error = Error;
-
-    /// Gernerate an Experiment Series based on source
-    ///
-    /// The ExperimentSeries will have the following values set:
-    /// - `source`: copy of source
-    /// - `path`: output of ExperimentSeries::generate_series_filepath()
-    /// - `runs`: empty Vector
-    ///
-    /// ## Errors
-    /// - retruns a `HarnessRunError` if source.location is PWD
-    /// - returns an `IoError` if it cannot parse a valid Series name
-    fn try_from(_source: &ExperimentSource) -> Result<Self> {
-        todo!("remove");
-    }
+    pub dir: PathBuf,
 }
 
 impl ExperimentSeries {
@@ -61,111 +43,97 @@ impl ExperimentSeries {
         series_dst: PathBuf,
         repetitions: u32,
     ) -> Result<Self> {
-        todo!();
+        if 0 == repetitions {
+            return Err(Error::HarnessCreateError {
+                entry: series_dst.to_string_lossy().to_string(),
+                reason: "repetitions must be >0".to_string(),
+            });
+        }
+
+        debug!("creating new dir for series");
+        std::fs::create_dir(&series_dst)?;
+
+        debug!("initializing envs");
+        let runs_dir = series_dst.join(SERIES_RUNS_DIR);
+        std::fs::create_dir(&runs_dir)?;
+        for (env_path, mut env) in source.envs()? {
+            let env_name = env_path
+                .file_stem()
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or(uuid::Uuid::new_v4().to_string());
+
+            for repetition in 0..repetitions {
+                trace!(
+                    "spawning env {env_name} repetition {}/{repetitions}",
+                    repetition
+                );
+
+                let run_dir_name = format!("run_{env_name}_rep{repetition}");
+                let run_dir_path = runs_dir.join(run_dir_name);
+                env.add_env(ENV_NAME_REPETITION.to_string(), repetition.to_string());
+                ExperimentRun::create(source, &env, run_dir_path)?;
+            }
+        }
+
+        debug!("copying source");
+        let series_cp = series_dst.join(SERIES_SRC_DIR);
+        std::fs::create_dir(&series_cp)?;
+        crate::helper::cp_recursive_content(source.location(), &series_cp)?;
+
+        debug!("adjusting markers for source copy");
+        std::fs::remove_file(series_cp.join(MARKER_SRC))?;
+        let _ = create_harness_file(&series_cp.join(MARKER_SRC_CP))?;
+
+        debug!("series ready, adding marker file");
+        let _ = create_harness_file(&series_dst.join(MARKER_SERIES))?;
+
+        Ok(Self { dir: series_dst })
     }
 
     /// Summarize status of all runs of series
     pub fn series_status(&self) -> Result<SeriesStatus> {
-        Ok(self
-            .runs
-            .iter()
-            .map(|run| run.status())
-            .collect::<Result<Vec<_>>>()?
-            .into_iter()
-            .map(SeriesStatus::from)
-            .sum())
+        SeriesStatus::try_from(
+            self.runs()?
+                .iter()
+                .map(|run| run.status())
+                .collect::<Vec<_>>(),
+        )
     }
 
-    /// Generate Experiment Runs based on the current Experiment Series
-    ///
-    /// Every defined Environment will be used `self.source.repetitions()` times.
-    /// This means `self.source.repetitions() * self.envs.len()` Experiment Runs will be created.
-    ///
-    /// If no Environemnts are defined, an empty Environment will be used.
-    /// May create no Experiment Runs, depending on the given repetition number.
-    ///
-    /// ## Errors
-    /// - returns an `Empty` Error, if self.path is empty
-    pub fn generate_runs(&mut self) -> Result<()> {
-        todo!("refactor after experiment run refactor");
-        // if self.path.is_none() {
-        //     return Err(Error::Empty(String::from("Series location not set")));
-        // }
-        //
-        // if *self.source.repetitions() > 1 {
-        //     warn!("Repetition set to less than 1. No Experiment Runs will be created.");
-        // }
-        //
-        // // helper
-        // fn generate_run_from(
-        //     series: &ExperimentSeries,
-        //     env: (&PathBuf, &Environment),
-        //     repetition: u64,
-        // ) -> ExperimentRun {
-        //     let exomat_envs = ExomatEnvironment::new(series.source.location(), repetition);
-        //
-        //     ExperimentRun::new(
-        //         series.source.run_script(),
-        //         env,
-        //         &exomat_envs,
-        //         series.source.repetitions().to_string().len(),
-        //     )
-        // }
-        //
-        // let mut run_list = Vec::new();
-        //
-        // if self.source.envs().is_empty() {
-        //     for rep in 0..*self.source.repetitions() {
-        //         // cannot edit self.runs directly here, beucase of the borrow checker :)
-        //         run_list.push(generate_run_from(
-        //             self,
-        //             (&PathBuf::from(SRC_ENV_FILE), &Environment::new()),
-        //             rep,
-        //         ));
-        //     }
-        // } else {
-        //     for (environment, rep) in self.shuffled_environments() {
-        //         run_list.push(generate_run_from(self, environment, rep));
-        //     }
-        // }
-        //
-        // self.runs.extend(run_list);
-        // Ok(())
-    }
-
-    /// Build the filepath to a new series directory.
-    ///
-    /// The name will be derived from the experiment name and the current date and time.
-    ///
-    /// ## Errors
-    /// - returns an `IoError` if the current directory is inaccessable
-    pub fn generate_series_filepath(exp_source: &Path) -> Result<PathBuf> {
-        todo!("move into binary");
-        let format = format!("{}-%Y-%m-%d-%H-%M-%S", file_name_string(exp_source));
-        let dirname = PathBuf::from(Local::now().format(&format).to_string());
-        Ok(std::env::current_dir()?
-            .canonicalize()?
-            .join(&dirname)
-            .to_path_buf())
-    }
-
-    /// Returns the Experiment name, taken from the Experiment Source of this Experiment Series
+    /// Returns the Experiment name, uses series dir name
     ///
     /// For errors, see `ExperimentSource::name()`
-    pub fn series_name(&self) -> Result<String> {
-        todo!("basename of dir");
+    pub fn series_name(&self) -> &str {
+        self.location()
+            .file_name()
+            .expect("basename of dir must be available")
+            .to_str()
+            .expect("basename contains non-utf8 characters, wtf?!")
     }
 
     /// Returns the location in the filesystem of this Experiment Series
     ///
     /// Is `None` if the Series has not been serialized, this
     pub fn location(&self) -> &PathBuf {
-        todo!();
+        &self.dir
     }
 
     /// Returns the list of Experiment Runs.
-    pub fn runs(&self) -> &Vec<ExperimentRun> {
-        todo!();
+    pub fn runs(&self) -> Result<Vec<ExperimentRun>> {
+        let runs_dir = self.dir.join(SERIES_RUNS_DIR);
+        let mut runs = Vec::new();
+        for entry in std::fs::read_dir(runs_dir)? {
+            let entry = entry?;
+            let path = entry.path();
+            if !path.is_dir() {
+                warn!("there is a non-dir in the runs directory; skipping");
+                continue;
+            }
+
+            runs.push(ExperimentRun::parse(&path)?);
+        }
+
+        Ok(runs)
     }
 
     /// execute all runs
@@ -174,304 +142,71 @@ impl ExperimentSeries {
     ///    if set to true, abort on first failed run execution.
     ///    if set to false keep executing after failure
     /// - `resume`: resume existing series.
-    ///    if set to true, try to run all runs with status not started.
+    ///    if set to true, try to run all runs with status not started, ignore finished runs
     ///    if set to false, abort if there is a single run that is already started.
-    pub fn execute(&self, failfast: bool, resume: bool) -> Result<()> {
-        todo!("replace w/ unified execute");
-    }
-
-    /// execute all runs; abort if any have been started already
-    pub fn execute_all(&self, failfast: bool) -> Result<()> {
-        todo!("replace w/ unified execute");
-    }
-
-    /// execute all runs which have not been started yet
     ///
-    /// if failfast is enabled: abort on first failure, otherwise continue on error
+    /// Errors if there is an error in infrastructure -- `exit 1` is not an Error (!!)
     ///
-    /// Note: if there is an error in the infrastructure, the execution is aborted instantaneously
-    pub fn execute_not_started(&self, failfast: bool) -> Result<()> {
-        todo!("replace w/ unified execute");
-    }
+    /// Returns series status.
+    /// Return Ok() even if a run exits non-zero (!!)
+    pub fn execute(&self, failfast: bool, resume: bool) -> Result<SeriesStatus> {
+        let series_status = self.series_status()?;
+        if !resume {
+            debug!("ensure disabled, ensuring all runs are not started yet");
+            if series_status.total() != series_status.not_started {
+                return Err(Error::HarnessRunError {
+                    experiment: self.series_name().to_string(),
+                    err: format!("tried to execute series but some runs already started -- use resume?; {series_status}"),
+                });
+            }
+        }
 
-    // =========== TODO remove below ========================
+        let runs = self.runs()?;
 
-    /// retrieve all names of outfiles, i.e. XXX for `out_XXX`
-    pub fn output_keys(&self) -> Vec<String> {
-        todo!("remove");
-        // let mut keys: Vec<String> = self
-        //     .runs
-        //     .iter()
-        //     .flat_map(|run| {
-        //         run.out_files()
-        //             .unwrap()
-        //             .iter()
-        //             .map(|outfile| outfile.var_name().to_string())
-        //             .collect::<Vec<String>>()
-        //     })
-        //     .collect();
-        //
-        // // remove duplicate keys
-        // keys.sort();
-        // keys.dedup();
-        // keys
-    }
+        let series_span = info_span!("run_series");
+        series_span.pb_set_style(
+            &ProgressStyle::with_template("[{elapsed_precise}] [{bar:.green}] {pos}/{len} ({eta})")
+                .unwrap()
+                .progress_chars("=>-"),
+        );
+        series_span.pb_set_length(series_status.not_started as u64);
+        series_span.pb_set_message("run experiment series");
+        series_span.pb_set_finish_message("all experiments done");
+        let _span_entered = series_span.enter();
+        tracing::Span::current().pb_tick(); // show on 0th repetition
 
-    /// retrieve all names of variables in all environments
-    pub fn env_keys(&self) -> Result<Vec<String>> {
-        todo!("remove");
-        // let mut keys: Vec<String> = self
-        //     .runs
-        //     .iter()
-        //     .map(|run| {
-        //         Ok(run
-        //             .env()?
-        //             .get_env_vars()
-        //             .iter()
-        //             .map(|s| s.to_string())
-        //             .collect::<Vec<String>>())
-        //     })
-        //     .collect::<Result<Vec<Vec<String>>>>()?
-        //     .into_iter()
-        //     .flatten()
-        //     .collect();
-        //
-        // keys.sort();
-        // keys.dedup();
-        // Ok(keys)
-    }
+        info!("Starting experiment runs for {}", self.series_name());
+        info!(
+            "{} runs already executed, {} remaining to run",
+            series_status.total() - series_status.not_started,
+            series_status.not_started
+        );
+        for run in runs {
+            let run_status = run.status()?;
 
-    // TODO remove
-    // /// Adds missing out_ files to each Experiment Run.
-    // ///
-    // /// If a key is present in one Experiment Run but missing another, the key will be
-    // /// added with "NA" as it's value.
-    // fn fill_missing_keys(&mut self) {
-    //     let keys: Vec<String> = self
-    //         .output_keys()
-    //         .into_iter()
-    //         .map(|k| k.to_string())
-    //         .collect();
-    //
-    //     for run in self.runs.iter_mut() {
-    //         for key in &keys {
-    //             if run.out_var(key).is_none() {
-    //                 run.insert_out_file(OutFile::new(key, vec!["NA".to_string()]));
-    //             }
-    //         }
-    //     }
-    // }
+            if RunStatus::NotStarted != run_status {
+                debug!("run previously started, skipping now: {}", run.run_name());
+                continue;
+            }
 
-    /// Parses `self.runs` into rows, that can be serialized in a CSV format.
-    /// Includes a header row
-    ///
-    /// Returns a Vector of all rows, with each entry being listed as a separate String.
-    /// For example:
-    /// ```csv
-    /// word,number,comment
-    /// one,1,the first number
-    /// fortytwo,42,the best number
-    /// ```
-    ///
-    /// would be represented as
-    /// ```notest
-    /// [
-    ///     ["word", "number", "comment"],
-    ///     ["one", "1", "the first number"],
-    ///     ["fortytwo", "42", "the best number"]
-    /// ]
-    /// ```
-    fn to_csv_rows(&self) -> Vec<Vec<String>> {
-        todo!("mv smwhere else/rm altogether");
-        // sort runs by their repetition/env
-        let mut sorted_runs = self.runs.clone();
-        sorted_runs.sort_by_key(|run| run.run_name().to_owned());
+            debug!("executing run: {}", run.run_name());
+            let run_status = run.execute()?;
+            tracing::Span::current().pb_inc(1);
 
-        todo!("rm unwrap");
-        // collect all header
-        let header: Vec<String> = [self.env_keys().unwrap(), self.output_keys()]
-            .concat()
-            .iter()
-            .map(|s| s.to_string())
-            .collect();
+            if run_status != RunStatus::Success {
+                error!(
+                    "run {} did not finish successfully, but with: {:?}; perhaps review log?",
+                    run.run_name(),
+                    run_status
+                );
+                if failfast {
+                    debug!("failfast is set, arborting series");
+                    return self.series_status();
+                }
+            }
+        }
 
-        let mut rows_vec: Vec<Vec<String>> = vec![header];
-
-        let max_val_len = sorted_runs
-            .iter()
-            .map(|run| {
-                run.out_files()
-                    .unwrap()
-                    .iter()
-                    .map(|out_file| out_file.values().len())
-                    .max()
-                    .unwrap_or(0)
-            })
-            .max()
-            .unwrap_or(0);
-
-        todo!("refactor to not rely on key ordering");
-        // collect content (one entry = every ith element of each key)
-        // for i in 0..max_val_len {
-        //     // for each run ...
-        //     for run in &sorted_runs {
-        //         let mut row: Vec<String> = Vec::new();
-        //
-        //         // add env
-        //         for env_var in self.env_keys() {
-        //             row.push(run.env().get_env_val(env_var).cloned().unwrap_or_default());
-        //         }
-        //
-        //         // add output
-        //         for key in self.output_keys() {
-        //             if let Some(vals) = &run.out_var(key) {
-        //                 row.push(vals.get(i).cloned().unwrap_or_else(String::new));
-        //             } else {
-        //                 row.push(String::new())
-        //             }
-        //         }
-        //
-        //         // ... and save the list for this run
-        //         rows_vec.push(row);
-        //     }
-        // }
-
-        rows_vec
-    }
-}
-
-// ========================== Writer ==========================
-impl CsvWriter for ExperimentSeries {
-    /// Serializes it's content into `file`.
-    ///
-    /// If the no runs are found or all runs are empty, `file` will still be created.
-    ///
-    /// Uses the default CSV delimiter `,`. Any values containing it will be escaped using
-    /// `""`.
-    ///
-    /// ## Errors
-    /// - Returns a `CsvError` if something went wrong during the csv serialization
-    fn to_csv(&self, csv_file: &Path) -> Result<()> {
-        todo!("rm");
-        // let mut wtr = Writer::from_path(csv_file).map_err(|e| Error::CsvError {
-        //     reason: e.to_string(),
-        // })?;
-        //
-        // if !self.runs_are_empty() {
-        //     // turn self.runs into csv rows (contains header)
-        //     let content = self.to_csv_rows();
-        //     debug!("series contains content: {:?}", content);
-        //
-        //     for row in content {
-        //         wtr.write_record(row).map_err(|e| Error::CsvError {
-        //             reason: e.to_string(),
-        //         })?;
-        //     }
-        // }
-        //
-        // wtr.flush().map_err(|e| Error::CsvError {
-        //     reason: e.to_string(),
-        // })
-    }
-}
-
-impl FileWriter for ExperimentSeries {
-    /// Serializes the Experiment Series into a directory.
-    ///
-    /// The new directory will have this structure:
-    /// ```notest
-    /// SERIES_DIR
-    ///   |-> .exomat_series
-    ///   |-> [SERIES_SRC_DIR]
-    ///   | |-> .exomat_source_cp  [replaces .exomat_source]
-    ///   | \-> [copy of experiment source directory, read-only]
-    ///   \-> [SERIES_RUNS_DIR]
-    ///     | |-> [run rep dir 1]
-    ///     | | \-> [see ExperimentRun::persist()]
-    ///     | \-> [run rep dir n...]
-    ///     \-> [SERIES_EXOMAT_LOG]
-    /// ```
-    /// This function will not overwrite an existing series directory.
-    ///
-    /// Once the exomat log has been created, any output by exomat will be duplicated
-    /// to them.
-    ///
-    /// ## Errors and Panics
-    /// - Returns a `HarnessCreateError` if there is an experiment series directory
-    ///   called `series_name` in the same directory
-    /// - Panics if `exp_source` could not be read
-    fn persist(&mut self, exp_series_dir: &Path) -> Result<()> {
-        todo!("refactor series generator");
-        // debug!(
-        //     "attempting to build series directory from {}",
-        //     self.source.location().display()
-        // );
-        //
-        // trace!("checking if is dir");
-        // if !self.source.location().is_dir() {
-        //     return Err(Error::HarnessRunError {
-        //         experiment: self.source.location().display().to_string(),
-        //         err: "is not directory".to_string(),
-        //     });
-        // }
-        //
-        // trace!("checking if source dir marker exists");
-        // if !self.source.location().join(MARKER_SRC).is_file() {
-        //     return Err(Error::HarnessRunError {
-        //         experiment: self.source.location().display().to_string(),
-        //         err: "is not an experiment source directory".to_string(),
-        //     });
-        // }
-        //
-        // // check if series dir is valid
-        // fn is_child_dir_of_of(maybe_child: &Path, parent: &Path) -> Result<bool> {
-        //     let parent = parent.canonicalize()?;
-        //
-        //     Ok(maybe_child
-        //         .ancestors()
-        //         .any(|ancestor| match ancestor.canonicalize() {
-        //             Ok(ancestor) => ancestor == parent,
-        //             Err(_) => false, // dir does not exist -> is certainly not parent
-        //         }))
-        // }
-        //
-        // debug!("checking if creating series inside of experiment (would be forbidden)");
-        // if is_child_dir_of_of(exp_series_dir, self.source.location())? {
-        //     // log full paths to debug, but let error be handled (i.e. reported as error) outside
-        //     error!("refusing to build series dir inside of experiment dir, experiment dir: {}, to-be-created series dir: {}",
-        //        self.source.location().display(),
-        //        exp_series_dir.display());
-        //     return Err(Error::HarnessRunError {
-        //         experiment: self.source.location().display().to_string(),
-        //         err: "can not generate output inside of experiment dir".to_string(),
-        //     });
-        // }
-        // let src = create_harness_dir(&exp_series_dir.join(SERIES_SRC_DIR))?;
-        // let runs = create_harness_dir(&exp_series_dir.join(SERIES_RUNS_DIR))?;
-        //
-        // create_harness_file(&exp_series_dir.join(MARKER_SERIES))?;
-        //
-        // let logfile = runs.join(SERIES_EXOMAT_LOG);
-        // create_harness_file(&logfile)?;
-        // crate::helper::logging::set_logfile(&logfile)?;
-        //
-        // // copy exp_source/template to src and replace marker
-        // copy_harness_dir(self.source.location(), &src)?;
-        // std::fs::remove_file(src.join(MARKER_SRC))?;
-        // create_harness_file(&src.join(MARKER_SRC_CP))?;
-        //
-        // // create runs if there are any to be created
-        // for run in &mut self.runs {
-        //     run.persist(&runs.join(run.run_dir_name()))?;
-        // }
-        //
-        // info!(
-        //     "Created new experiment series dir at {}",
-        //     exp_series_dir.display()
-        // );
-        // self.path = Some(exp_series_dir.to_path_buf());
-        //
-        // Ok(())
+        return self.series_status();
     }
 }
 
@@ -480,107 +215,16 @@ impl FileReader for ExperimentSeries {
     type Item = ExperimentSeries;
 
     /// Parses an Experiment Series directory into an ExperimentSeries object.
-    ///
-    /// ### Error
-    /// - Returns a `ReaderError` if any RunReader failed to parse
     fn parse(exp_series_dir: &Path) -> Result<Self::Item> {
-        debug!("looking for experiment runs");
-        let runs =
-            <ExperimentSeries as FileReader>::find_all_files(&exp_series_dir.join(SERIES_RUNS_DIR))
-                .iter()
-                .map(|run| {
-                    ExperimentRun::parse(run).map_err(|e| Error::ReaderError {
-                        dir: run.display().to_string(),
-                        reason: e.to_string(),
-                    })
-                })
-                .collect::<Result<Vec<_>>>()?;
-
-        let mut reader = ExperimentSeries {
-            source: todo!(),
-            path: Some(exp_series_dir.to_path_buf()),
-            runs,
-        };
-
-        debug!("adding missing keys");
-        // reader.fill_missing_keys();
-        todo!("fill missing keys");
-        Ok(reader)
-    }
-
-    /// Builds and returns a vector of all run repetitions in the given directory.
-    ///
-    /// A directory is considered a run repetition, if it's name starts with "run_".
-    ///
-    /// ## Panics
-    /// - Panics if directory traversal went wrong
-    fn find_all_files(runs_dir: &Path) -> Vec<PathBuf> {
-        let mut repetitions = Vec::<PathBuf>::new();
-
-        // return the empty vector if runs_dir does not exist
-        if !runs_dir.is_dir() {
-            trace!("no experiment runs found");
-            return repetitions;
+        let dir = exp_series_dir.to_path_buf();
+        if !dir.join(MARKER_SERIES).is_file() {
+            return Err(Error::LoadingError(format!(
+                "series marker file missing in {}",
+                dir.display()
+            )));
         }
 
-        for entry in runs_dir.read_dir().expect("Could not read dir") {
-            if entry
-                .as_ref()
-                .expect("Entry not readable")
-                .metadata()
-                .expect("Metadata of entry not readable")
-                .is_dir()
-            {
-                // if directory name starts with "run_", it is considered a run repetition
-                if entry
-                    .as_ref()
-                    .expect("unreadyble entry")
-                    .path() // complete path
-                    .file_name() // last part of path; directory name
-                    .expect("entry has inaccessable file name")
-                    .to_str()
-                    .expect("cannot stringify file name")
-                    .starts_with("run_")
-                {
-                    trace!("found run: {}", entry.as_ref().unwrap().path().display());
-                    repetitions.push(entry.unwrap().path());
-                }
-            }
-        }
-
-        repetitions
-    }
-}
-
-// ========================== Display ==========================
-impl std::fmt::Display for ExperimentSeries {
-    /// Prints a report of the Experiment output in this Experiment Series
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let exp_name = self.source.name().map_err(|_| std::fmt::Error)?;
-
-        let outfiles: String = todo!("mention available out_ files");
-        let path = match &self.path {
-            Some(path) => path
-                .to_str()
-                .expect("path contains non-UTF8 characters, wtf?!")
-                .to_string(),
-            None => "no path set (wtf?!)".to_string(),
-        };
-
-        // note: status is not read from disk as of now
-        // mitigation: skip status
-        // see #57
-        // status: {status}
-        write!(
-            f,
-            r#"=*= Summary =*=
-experiment name: {exp_name}
-path: {path}
-out_ files:
-{outfiles}
-"#,
-            // status = self.series_status()
-        )
+        Ok(Self { dir })
     }
 }
 
@@ -593,6 +237,7 @@ mod tests {
     use crate::test_fixtures::{env_a1, env_foo};
     use rstest::{fixture, rstest};
     use tempfile::TempDir;
+    use tracing_test::traced_test;
 
     struct SeriesWithHandles {
         // handles to keep dir w/ run alive
@@ -638,7 +283,7 @@ false",
         let series = ExperimentSeries::create(&source, series_dst, 1).unwrap();
 
         let series_fails_dst = tempdir.path().join("series_fails");
-        let series_fails = ExperimentSeries::create(&source, series_fails_dst, 5).unwrap();
+        let series_fails = ExperimentSeries::create(&source_fails, series_fails_dst, 5).unwrap();
 
         SeriesWithHandles {
             tempdir,
@@ -650,6 +295,7 @@ false",
     }
 
     #[rstest]
+    #[traced_test]
     fn create_simple(
         series_with_handles: SeriesWithHandles,
         env_a1: Environment,
@@ -670,11 +316,19 @@ false",
         // ensure one run per env
         let all_run_envs = series
             .runs()
+            .unwrap()
             .iter()
             .map(|run| run.env().unwrap())
             .collect::<Vec<_>>();
-        assert!(all_run_envs.contains(&env_a1));
-        assert!(all_run_envs.contains(&env_foo));
+
+        let mut expected_env_a1 = env_a1.clone();
+        expected_env_a1.add_env(ENV_NAME_REPETITION.to_string(), "0".to_string());
+        assert!(all_run_envs.contains(&expected_env_a1));
+
+        let mut expected_env_foo = env_foo.clone();
+        expected_env_foo.add_env(ENV_NAME_REPETITION.to_string(), "0".to_string());
+        assert!(all_run_envs.contains(&expected_env_foo));
+
         assert_eq!(2, all_run_envs.len());
 
         // smoke-test that source dir is copied
@@ -707,7 +361,7 @@ false",
         let series =
             ExperimentSeries::create(&series_with_handles.source, series_dst, repetitions).unwrap();
 
-        assert_eq!(2 * repetitions as usize, series.runs().len());
+        assert_eq!(2 * repetitions as usize, series.runs().unwrap().len());
     }
 
     #[rstest]
@@ -720,14 +374,14 @@ false",
             ExperimentSeries::create(&series_with_handles.source, series_dst, repetitions).unwrap();
 
         let mut all_repetition_env_vals = Vec::new();
-        for run in series.runs() {
+        for run in series.runs().unwrap() {
             let env = run.env().unwrap();
-            let repetition_val = env.get_env_val("REPETITION").unwrap().to_string();
+            let repetition_val = env.get_env_val(ENV_NAME_REPETITION).unwrap().to_string();
             all_repetition_env_vals.push(repetition_val);
         }
 
-        let mut expected_repetition_vals = (1..=repetitions)
-            .chain(1..=repetitions)
+        let mut expected_repetition_vals = (0..repetitions)
+            .chain(0..repetitions)
             .map(|x| x.to_string())
             .collect::<Vec<String>>();
 
@@ -741,8 +395,8 @@ false",
     fn smoke_read_status_from_disk(series_with_handles: SeriesWithHandles) {
         let series = &series_with_handles.series;
         let series_status = series.series_status().unwrap();
-        assert_eq!(series.runs().len(), series_status.total());
-        assert_eq!(series.runs().len(), series_status.not_started);
+        assert_eq!(series.runs().unwrap().len(), series_status.total());
+        assert_eq!(series.runs().unwrap().len(), series_status.not_started);
     }
 
     #[rstest]
@@ -755,31 +409,32 @@ false",
     #[rstest]
     fn execute_naive(series_with_handles: SeriesWithHandles) {
         let series = &series_with_handles.series;
-        series.execute_all(true).unwrap();
+        series.execute(true, false).unwrap();
         let series_status = series.series_status().unwrap();
-        assert_eq!(series_status.success, series.runs().len());
+        assert!(series_status.all_success());
     }
 
     #[rstest]
+    #[traced_test]
     fn execute_failing(
         series_with_handles: SeriesWithHandles,
         #[values(true, false)] failfast: bool,
     ) {
         let series = &series_with_handles.series_fails;
-        assert_ne!(series.runs().len(), 1);
+        assert_ne!(series.runs().unwrap().len(), 1);
 
         // must fail
-        series.execute_all(failfast).unwrap_err();
+        assert!(!series.execute(failfast, false).unwrap().all_success());
 
         let status = series.series_status().unwrap();
-        assert_eq!(series.runs().len(), status.total());
+        assert_eq!(series.runs().unwrap().len(), status.total());
 
         let expected_failed = match failfast {
             true => 1,
-            false => series.runs().len(),
+            false => series.runs().unwrap().len(),
         };
         let expected_not_started = match failfast {
-            true => series.runs().len() - 1,
+            true => series.runs().unwrap().len() - 1,
             false => 0,
         };
 
@@ -788,28 +443,29 @@ false",
     }
 
     #[rstest]
-    fn execute_not_started(series_with_handles: SeriesWithHandles) {
+    fn execute_resume_not_started(series_with_handles: SeriesWithHandles) {
         let series = &series_with_handles.series;
-        series.runs().first().unwrap().execute().unwrap();
+        series.runs().unwrap().first().unwrap().execute().unwrap();
 
-        todo!("execute a simple series");
+        let status = series.execute(true, true).unwrap();
+        assert!(status.all_success());
     }
 
     #[rstest]
     fn execute_all_some_started(series_with_handles: SeriesWithHandles) {
         let series = &series_with_handles.series;
-        series.runs().first().unwrap().execute().unwrap();
+        series.runs().unwrap().first().unwrap().execute().unwrap();
 
         let expected_status = SeriesStatus {
             success: 1,
-            not_started: series.runs().len() - 1,
+            not_started: series.runs().unwrap().len() - 1,
             ..SeriesStatus::default()
         };
 
         assert_eq!(expected_status, series.series_status().unwrap());
 
         // do not start if some are started, even if non-started remain
-        let err = series.execute_all(false).unwrap_err();
+        let err = series.execute(false, false).unwrap_err();
         assert!(err.to_string().contains("started"));
 
         // nothing changed in state
