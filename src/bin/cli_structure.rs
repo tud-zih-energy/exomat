@@ -226,6 +226,15 @@ pub enum Commands {
         input: PathBuf,
     },
 
+    /// Commands to interact with an existing series spawned by exomat run
+    ///
+    /// Finds series based on current pwd.
+    /// Use -C option to select a different series.
+    Series {
+        #[clap(subcommand)]
+        subcommand: SeriesCommand,
+    },
+
     /// Generate exomat autocompletions
     ///
     /// Autocompletion will be printed to stdout. Example usage for bash:
@@ -239,4 +248,29 @@ pub enum Commands {
         /// Tries to use current shell by default.
         shell: Option<Shell>,
     },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SeriesCommand {
+    /// Continue execution of not-started runs
+    Resume {
+        /// Stop the experiment after the first failed run (default).
+        #[arg(long, conflicts_with = "no_ff")]
+        ff: bool,
+
+        /// Continue running remaining environments after a failed run.
+        #[arg(long, conflicts_with = "ff")]
+        no_ff: bool,
+    },
+
+    /// Reset run status to "not-started" of all non-succeful run
+    ///
+    /// Note that only the stored state is reset.
+    /// All other files are left as-is!
+    ///
+    /// This should only be used when your run.sh script is idempotent towards failures!
+    ResetStatus,
+
+    /// Print series status
+    Status,
 }
