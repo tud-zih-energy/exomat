@@ -65,7 +65,7 @@ impl ExperimentSeries {
                 );
 
                 let run_dir_name = format!(
-                    "run{run_order:0total_runs_width$}_{env_name}_rep{repetition}",
+                    "run{run_order:0total_runs_width$}_env_{env_name}_rep{repetition}",
                     run_order = runs_order[run_index],
                     total_runs_width = format!("{}", total_runs - 1).len()
                 );

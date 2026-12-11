@@ -28,7 +28,7 @@
   |    \-> [...]
   |   # experiment runs
   \-> runs/
-       |-> run[num]_[env_name]_rep[repetition]/
+       |-> run[num]_env_[env_name]_rep[repetition]/
        |    |-> .exomat_run
        |    |-> run.sh
        |    |-> environment.env
