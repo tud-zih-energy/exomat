@@ -27,11 +27,15 @@ pub fn main(subcommand: SeriesCommand) -> Result<()> {
 fn main_resume(series: ExperimentSeries, failfast: bool) -> Result<()> {
     maybe_attach_logging_to_dir(series.location());
 
+    let status_prev = series.series_status()?;
     info!(
-        "resuming series {} from status {}",
+        "resuming series {} from status {status_prev}",
         series.series_name(),
-        series.series_status()?
     );
+
+    if 0 == status_prev.not_started {
+        warn!("no runs not started yet, nothing will happen");
+    }
 
     let status = series.execute(failfast, true)?;
 
@@ -54,7 +58,7 @@ fn main_reset_status(series: ExperimentSeries) -> Result<()> {
         return Ok(());
     }
 
-    let mut reset_runs_cnt = 0;
+    let mut reset_runs_cnt = 0usize;
     for run in runs {
         trace!("handling run {}", run.run_name());
         let run_status = run.status()?;
@@ -75,8 +79,9 @@ fn main_reset_status(series: ExperimentSeries) -> Result<()> {
 
     info!("reset status of {reset_runs_cnt} runs");
 
-    if 0 < reset_runs_cnt {
-        warn!("reminder: resetting run status is by force -- old data remains -- ensure your run.sh can handle it");
+    match reset_runs_cnt  {
+        0 => warn!("no status of any run reset, are there even started, but non-successful runs in series?"),
+        _ => warn!("reminder: resetting run status is by force -- old data remains -- ensure your run.sh can handle it"),
     }
 
     Ok(())
