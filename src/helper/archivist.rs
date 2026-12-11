@@ -134,7 +134,6 @@ pub fn find_marker(location: &Path, marker_name: &str) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use chrono::Local;
-    use rusty_fork::rusty_fork_test;
     use tempfile::TempDir;
 
     use super::*;
@@ -152,71 +151,68 @@ mod tests {
         assert!(!generated_path.exists());
     }
 
-    rusty_fork_test! {
-        #[test]
-        fn uses_given() {
-            let tmpdir = TempDir::new().unwrap();
-            let tmpdir = tmpdir.path().to_path_buf();
-            std::env::set_current_dir(tmpdir).unwrap();
+    #[test]
+    fn uses_given() {
+        let tmpdir = TempDir::new().unwrap();
+        let tmpdir = tmpdir.path().to_path_buf();
+        std::env::set_current_dir(tmpdir).unwrap();
 
-            let now = Local::now();
+        let now = Local::now();
 
-            let generated_path = generate_filepath(Some(PathBuf::from("foobar")), TEST_FMT, &now).unwrap();
-            assert_eq!("foobar", generated_path.to_str().unwrap());
-        }
+        let generated_path =
+            generate_filepath(Some(PathBuf::from("foobar")), TEST_FMT, &now).unwrap();
+        assert_eq!("foobar", generated_path.to_str().unwrap());
+    }
 
-        #[test]
-        fn file_already_exists() {
-            let tmpdir = TempDir::new().unwrap();
-            let tmpdir = tmpdir.path().to_path_buf();
-            let now = Local::now();
-            std::env::set_current_dir(tmpdir).unwrap();
+    #[test]
+    fn file_already_exists() {
+        let tmpdir = TempDir::new().unwrap();
+        let tmpdir = tmpdir.path().to_path_buf();
+        let now = Local::now();
+        std::env::set_current_dir(tmpdir).unwrap();
 
-            // passes: does not exist yet
-            let path_default = generate_filepath(None, TEST_FMT, &now).unwrap();
-            let path_given = generate_filepath(Some(PathBuf::from("foo")), TEST_FMT, &now).unwrap();
+        // passes: does not exist yet
+        let path_default = generate_filepath(None, TEST_FMT, &now).unwrap();
+        let path_given = generate_filepath(Some(PathBuf::from("foo")), TEST_FMT, &now).unwrap();
 
-            std::fs::File::create(&path_default).unwrap();
-            std::fs::File::create(&path_given).unwrap();
+        std::fs::File::create(&path_default).unwrap();
+        std::fs::File::create(&path_given).unwrap();
 
-            // must fail after existance
-            assert!(generate_filepath(None, TEST_FMT, &now).is_err());
-            assert!(generate_filepath(Some(PathBuf::from("foo")), TEST_FMT, &now).is_err());
+        // must fail after existance
+        assert!(generate_filepath(None, TEST_FMT, &now).is_err());
+        assert!(generate_filepath(Some(PathBuf::from("foo")), TEST_FMT, &now).is_err());
 
-            // but other names still work
-            assert!(generate_filepath(Some(PathBuf::from("bar")), TEST_FMT, &now).is_ok());
-        }
+        // but other names still work
+        assert!(generate_filepath(Some(PathBuf::from("bar")), TEST_FMT, &now).is_ok());
+    }
 
-        #[test]
-        fn find_marker_nested() {
-            let tmpdir = TempDir::new().unwrap();
-            let tmpdir = tmpdir.path().to_path_buf();
-            std::env::set_current_dir(tmpdir).unwrap();
+    #[test]
+    fn find_marker_nested() {
+        let tmpdir = TempDir::new().unwrap();
+        let tmpdir = tmpdir.path().to_path_buf();
+        std::env::set_current_dir(tmpdir).unwrap();
 
-            std::fs::create_dir_all("base/foo/bar/baz").unwrap();
-            std::fs::create_dir_all("base/foo/bar/foo").unwrap();
-            std::fs::create_dir_all("base/foo/a").unwrap();
-            std::fs::create_dir_all("base/bar/baz").unwrap();
-            std::fs::write("base/foo/.my_marker", "").unwrap();
+        std::fs::create_dir_all("base/foo/bar/baz").unwrap();
+        std::fs::create_dir_all("base/foo/bar/foo").unwrap();
+        std::fs::create_dir_all("base/foo/a").unwrap();
+        std::fs::create_dir_all("base/bar/baz").unwrap();
+        std::fs::write("base/foo/.my_marker", "").unwrap();
 
-            let base_abs = PathBuf::from("base/foo").canonicalize().unwrap();
+        let base_abs = PathBuf::from("base/foo").canonicalize().unwrap();
 
-            let dir_finds_base = |path: &str| {
-                match find_marker(&PathBuf::from(path), ".my_marker") {
-                    Err(_) => false,
-                    Ok(path) if base_abs == path => true,
-                    Ok(_) => panic!("unknown path found, wtf"),
-                }
-            };
+        let dir_finds_base = |path: &str| match find_marker(&PathBuf::from(path), ".my_marker") {
+            Err(_) => false,
+            Ok(path) if base_abs == path => true,
+            Ok(_) => panic!("unknown path found, wtf"),
+        };
 
-            assert!(!dir_finds_base("base"));
-            assert!(dir_finds_base("base/foo"));
-            assert!(dir_finds_base("base/foo/bar"));
-            assert!(dir_finds_base("base/foo/bar/baz"));
-            assert!(dir_finds_base("base/foo/bar/foo"));
-            assert!(dir_finds_base("base/foo/a"));
-            assert!(!dir_finds_base("base/bar/baz"));
-            assert!(!dir_finds_base("base/bar"));
-        }
+        assert!(!dir_finds_base("base"));
+        assert!(dir_finds_base("base/foo"));
+        assert!(dir_finds_base("base/foo/bar"));
+        assert!(dir_finds_base("base/foo/bar/baz"));
+        assert!(dir_finds_base("base/foo/bar/foo"));
+        assert!(dir_finds_base("base/foo/a"));
+        assert!(!dir_finds_base("base/bar/baz"));
+        assert!(!dir_finds_base("base/bar"));
     }
 }

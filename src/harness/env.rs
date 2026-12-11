@@ -408,7 +408,6 @@ pub fn main(
 #[cfg(test)]
 mod tests {
     use rstest::rstest;
-    use rusty_fork::rusty_fork_test;
     use std::collections::HashMap;
     use tempfile::TempDir;
 
@@ -566,46 +565,45 @@ mod tests {
         assert_eq!(*new_map.get("VAR2").unwrap(), vec_321);
     }
 
-    rusty_fork_test! {
-        #[test]
-        fn env_e2e() {
-            // ouput dir with empty envs/ dir
-            let out_dir = skeleton_out();
-            std::env::set_current_dir(&out_dir).unwrap();
+    #[test]
+    fn env_e2e() {
+        // ouput dir with empty envs/ dir
+        let out_dir = skeleton_out();
+        std::env::set_current_dir(&out_dir).unwrap();
 
-            let to_add = vec![vec!["VAR".to_string(), "VAL".to_string()]];
-            let to_append = vec![vec!["VAR".to_string(), "FOO".to_string()]];
-            let to_remove = vec![vec!["VAR".to_string(), "FOO".to_string()]];
+        let to_add = vec![vec!["VAR".to_string(), "VAL".to_string()]];
+        let to_append = vec![vec!["VAR".to_string(), "FOO".to_string()]];
+        let to_remove = vec![vec!["VAR".to_string(), "FOO".to_string()]];
 
-            // check that no error occurs
-            main( to_add, to_append, to_remove).unwrap()
-        }
+        // check that no error occurs
+        main(to_add, to_append, to_remove).unwrap()
+    }
 
-        #[test]
-        fn deserialize() {
-            let tmpdir = skeleton_src();
-            std::env::set_current_dir(&tmpdir).unwrap();
+    #[test]
+    fn deserialize() {
+        let tmpdir = skeleton_src();
+        std::env::set_current_dir(&tmpdir).unwrap();
 
-            // write in non-alphabetic order
-            std::fs::write("two.env", "FOO=baz").unwrap();
-            std::fs::write("01.env", "FOO=bar").unwrap();
+        // write in non-alphabetic order
+        std::fs::write("two.env", "FOO=baz").unwrap();
+        std::fs::write("01.env", "FOO=bar").unwrap();
 
-            let expected_bar = Environment::from(vec![("FOO".to_string(), "bar".to_string())]);
-            let expected_baz = Environment::from(vec![("FOO".to_string(), "baz".to_string())]);
+        let expected_bar = Environment::from(vec![("FOO".to_string(), "bar".to_string())]);
+        let expected_baz = Environment::from(vec![("FOO".to_string(), "baz".to_string())]);
 
-            let envs_no_fname: Vec<Environment> =
-                EnvironmentContainer::try_from(&PathBuf::from(".")).unwrap().into();
-            assert!(envs_no_fname.contains(&expected_baz));
-            assert!(envs_no_fname.contains(&expected_bar));
+        let envs_no_fname: Vec<Environment> = EnvironmentContainer::try_from(&PathBuf::from("."))
+            .unwrap()
+            .into();
+        assert!(envs_no_fname.contains(&expected_baz));
+        assert!(envs_no_fname.contains(&expected_bar));
 
-            let envs_fname = get_existing_environments_by_fname(&PathBuf::from(".")).unwrap();
-            assert_eq!(
-                envs_fname,
-                BTreeMap::from([
-                    (PathBuf::from("01.env"), expected_bar),
-                    (PathBuf::from("two.env"), expected_baz),
-                ])
-            );
-        }
+        let envs_fname = get_existing_environments_by_fname(&PathBuf::from(".")).unwrap();
+        assert_eq!(
+            envs_fname,
+            BTreeMap::from([
+                (PathBuf::from("01.env"), expected_bar),
+                (PathBuf::from("two.env"), expected_baz),
+            ])
+        );
     }
 }
