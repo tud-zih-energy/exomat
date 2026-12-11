@@ -103,10 +103,11 @@ fn main_trial(experiment_source: ExperimentSource) -> Result<()> {
             let table_vec = run_table.bake_rectangular(NA_STRING);
 
             let table_builder = tabled::builder::Builder::from_iter(table_vec);
-            // let mut table = table_builder.index().transpose().name(None).build();
             let mut table = table_builder.build();
             table
+                // note: in combinations, this is transposing
                 .with(tabled::settings::Rotate::Left)
+                .with(tabled::settings::Reverse::rows(0))
                 .with(tabled::settings::Panel::header(
                     "Values of env vars and out_ files",
                 ))
