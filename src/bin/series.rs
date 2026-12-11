@@ -8,7 +8,7 @@ use exomat::helper::{
     fs_names::MARKER_SERIES,
 };
 
-use tracing::{info, trace, warn};
+use tracing::{debug, info, trace, warn};
 
 pub fn main(subcommand: SeriesCommand) -> Result<()> {
     let series_dir = find_marker_pwd(MARKER_SERIES)?;
@@ -28,7 +28,7 @@ fn main_resume(series: ExperimentSeries, failfast: bool) -> Result<()> {
     maybe_attach_logging_to_dir(series.location());
 
     let status_prev = series.series_status()?;
-    info!(
+    debug!(
         "resuming series {} from status {status_prev}",
         series.series_name(),
     );
@@ -39,7 +39,7 @@ fn main_resume(series: ExperimentSeries, failfast: bool) -> Result<()> {
 
     let status = series.execute(failfast, true)?;
 
-    info!("overall series status: {status}");
+    info!("series status: {status}");
 
     match status.all_success() {
         true => Ok(()),
