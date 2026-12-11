@@ -71,7 +71,7 @@ fn main_trial(experiment_source: ExperimentSource) -> Result<()> {
 
     let dirname = format!(
         "exomat-trial-{time}-{random_string}",
-        time = Local::now().format("exomat-trial-%Y-%m-%d-%H-%M-%S")
+        time = Local::now().format("%Y-%m-%d-%H-%M-%S")
     );
     let output = std::env::temp_dir().join(dirname);
 
