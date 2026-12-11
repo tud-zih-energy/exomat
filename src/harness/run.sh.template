@@ -17,7 +17,7 @@ cat /proc/uptime | awk '{print $1}' > out_uptime.s
 # There is a symlink `exomat_source` pointing to the source directory.
 # Use it to find files that can be re-used across configurations (programs,
 # scripts, input datasets...)
-echo "This was generated form the source at: $(readlink -f exomat_source)"
+echo "This was generated from the source at: $(readlink -f exomat_source)"
 
 # Any env you defined in envs/*.env will be available to this script.
 # (There is no additional setup/command required within this script.)
