@@ -8,6 +8,7 @@ pub mod bin {
     pub mod csv_helper;
     pub mod make_table;
     pub mod run;
+    pub mod series;
     pub mod skeleton;
 }
 
@@ -64,6 +65,7 @@ fn run_main(args: Cli) -> Result<()> {
             remove,
         } => exomat::harness::env::main(add, append, remove),
         Commands::MakeTable { output } => bin::make_table::main(output),
+        Commands::Series { subcommand } => bin::series::main(subcommand),
         Commands::Completion { shell } => bin::completion::main(shell),
         Commands::CsvHelper {
             format,

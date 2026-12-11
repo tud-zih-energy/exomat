@@ -115,6 +115,26 @@ impl ExperimentRun {
         }
     }
 
+    /// resets the status to NotStarted
+    ///
+    /// Note that **only** the status is reset: All other files are left untouched.
+    pub fn reset_status(&self) -> Result<()> {
+        let start_timestamp_file = self.location().join(RUN_OUT_EXOMAT_START_TIMESTAMP);
+        let exit_code_file = self.location().join(RUN_OUT_EXOMAT_RUN_EXIT_CODE);
+
+        debug!("nuking old status: {}", self.status()?);
+
+        if start_timestamp_file.is_file() {
+            std::fs::remove_file(start_timestamp_file)?;
+        }
+        if exit_code_file.is_file() {
+            std::fs::remove_file(exit_code_file)?;
+        }
+
+        trace!("status reset successfully");
+        Ok(())
+    }
+
     /// Return `out_` files for this run
     pub fn out_files(&self) -> Result<OutFiles> {
         OutFiles::parse(self.location())
@@ -386,39 +406,66 @@ exit {return_code}
         assert_eq!(return_code_s, format!("{return_code}"));
     }
 
+    fn write_status_files(run: &ExperimentRun, status: &RunStatus) {
+        let exp_started_file = run.location().join(RUN_OUT_EXOMAT_START_TIMESTAMP);
+        let exp_exit_status_file = run.location().join(RUN_OUT_EXOMAT_RUN_EXIT_CODE);
+
+        match status {
+            RunStatus::NotStarted => {} // nop
+            RunStatus::StartedButNotFinished | RunStatus::Success | RunStatus::ExitNonZero(_) => {
+                std::fs::write(exp_started_file, "0").unwrap()
+            }
+        }
+
+        let maybe_exit_code_to_write = match status {
+            RunStatus::ExitNonZero(code) => Some(*code),
+            RunStatus::NotStarted | RunStatus::StartedButNotFinished => None,
+            RunStatus::Success => Some(0),
+        };
+        if let Some(exit_code_to_write) = maybe_exit_code_to_write {
+            std::fs::write(exp_exit_status_file, format!("{exit_code_to_write}")).unwrap();
+        }
+    }
+
     #[rstest]
     #[case(RunStatus::NotStarted)]
     #[case(RunStatus::StartedButNotFinished)]
     #[case(RunStatus::Success)]
     #[case(RunStatus::ExitNonZero(42))]
     #[traced_test]
-    fn read_status_from_disk(
-        mut run_with_handles: RunWithHandles,
-        #[case] given_status: RunStatus,
-    ) {
-        let run = &mut run_with_handles.run;
-        let exp_started_file = run.location().join(RUN_OUT_EXOMAT_START_TIMESTAMP);
-        let exp_exit_status_file = run.location().join(RUN_OUT_EXOMAT_RUN_EXIT_CODE);
-
-        match &given_status {
-            RunStatus::NotStarted => {} //nop
-            RunStatus::StartedButNotFinished | RunStatus::Success | RunStatus::ExitNonZero(_) => {
-                std::fs::write(exp_started_file, "0").unwrap()
-            }
-        }
-
-        let maybe_exit_code_to_write = match &given_status {
-            &RunStatus::ExitNonZero(code) => Some(code),
-            &RunStatus::NotStarted | &RunStatus::StartedButNotFinished => None,
-            &RunStatus::Success => Some(0),
-        };
-        if let Some(exit_code_to_write) = maybe_exit_code_to_write {
-            std::fs::write(exp_exit_status_file, format!("{exit_code_to_write}")).unwrap();
-        }
+    fn read_status_from_disk(run_with_handles: RunWithHandles, #[case] given_status: RunStatus) {
+        let run = &run_with_handles.run;
+        write_status_files(run, &given_status);
 
         // check status corectly read from disk
         let parsed_run = ExperimentRun::parse(run.location()).unwrap();
         assert_eq!(given_status, parsed_run.status().unwrap());
+    }
+
+    #[rstest]
+    #[case(RunStatus::NotStarted)]
+    #[case(RunStatus::StartedButNotFinished)]
+    #[case(RunStatus::Success)]
+    #[case(RunStatus::ExitNonZero(42))]
+    fn reset_status_from_any_state(
+        run_with_handles: RunWithHandles,
+        #[case] given_status: RunStatus,
+    ) {
+        let run = &run_with_handles.run;
+        write_status_files(run, &given_status);
+
+        let other_output = run.location().join("out_other");
+        std::fs::write(&other_output, "must be preserved").unwrap();
+
+        run.reset_status().unwrap();
+
+        assert_eq!(RunStatus::NotStarted, run.status().unwrap());
+        assert!(!run.location().join(RUN_OUT_EXOMAT_START_TIMESTAMP).exists());
+        assert!(!run.location().join(RUN_OUT_EXOMAT_RUN_EXIT_CODE).exists());
+        assert_eq!(
+            "must be preserved",
+            std::fs::read_to_string(other_output).unwrap()
+        );
     }
 
     #[rstest]

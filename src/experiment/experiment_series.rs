@@ -14,7 +14,7 @@ use tracing::{debug, error, info, info_span, trace, warn};
 use tracing_indicatif::span_ext::IndicatifSpanExt;
 
 /// Container for an Experiment Series
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct ExperimentSeries {
     pub dir: PathBuf,
 }
