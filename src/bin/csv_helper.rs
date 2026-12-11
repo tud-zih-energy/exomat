@@ -201,7 +201,6 @@ mod tests {
 
     use crate::test_fixtures::skeleton_default_env;
     use exomat::helper::fs_names::SRC_ENV_DIR;
-    use rusty_fork::rusty_fork_test;
     use std::io::Write;
     use tempfile::{NamedTempFile, TempDir};
 
@@ -254,133 +253,144 @@ mod tests {
         check_header(&header_valid, CsvToFormat::Env).unwrap();
     }
 
-    rusty_fork_test! {
-        #[test]
-        fn csv_empty() {
-            let empty_file = NamedTempFile::new().unwrap();
-            let err = main(empty_file.path(), CsvToFormat::Out, false).unwrap_err();
-            assert!(matches!(dbg!(err), Error::Empty(err) if err.contains("file")));
+    #[test]
+    fn csv_empty() {
+        let empty_file = NamedTempFile::new().unwrap();
+        let err = main(empty_file.path(), CsvToFormat::Out, false).unwrap_err();
+        assert!(matches!(dbg!(err), Error::Empty(err) if err.contains("file")));
+    }
+
+    #[test]
+    fn csv_only_header() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "foo,bar").unwrap();
+
+        let err = main(file.path(), CsvToFormat::Out, false).unwrap_err();
+        assert!(matches!(err, Error::Empty(s) if s.contains("row")));
+    }
+
+    #[test]
+    fn csv_malformed() {
+        // note: may start writing files (as error occurs later), hence use tempdir
+        let tempdir = TempDir::new().unwrap();
+        std::env::set_current_dir(tempdir.path()).unwrap();
+
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "foo,bar").unwrap();
+        writeln!(file, "1,2").unwrap();
+        writeln!(file, "1").unwrap();
+
+        let err = main(file.path(), CsvToFormat::Out, false).unwrap_err();
+        assert!(matches!(dbg!(err), Error::CsvError { .. }));
+    }
+
+    #[test]
+    fn csv_header_empty() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, ",bar").unwrap();
+        writeln!(file, "1,3").unwrap();
+
+        let err = main(file.path(), CsvToFormat::Out, false).unwrap_err();
+        assert!(matches!(err, Error::Empty(s) if s.contains("header")));
+    }
+
+    #[test]
+    fn simple_scenario() {
+        let file = csv_file();
+
+        let tempdir = TempDir::new().unwrap();
+        std::env::set_current_dir(tempdir.path()).unwrap();
+
+        main(file.path(), CsvToFormat::Out, false).unwrap();
+
+        assert_eq!(
+            vec!["1", "3", "17"],
+            helper_get_vars(tempdir.path().join("out_foo"))
+        );
+        assert_eq!(
+            vec!["2", "4", "42"],
+            helper_get_vars(tempdir.path().join("out_bar"))
+        );
+    }
+
+    #[test]
+    fn trailing_newline_ok() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, "foo").unwrap();
+        writeln!(file, "2").unwrap();
+
+        let tempdir = TempDir::new().unwrap();
+        std::env::set_current_dir(tempdir.path()).unwrap();
+
+        main(file.path(), CsvToFormat::Out, false).unwrap();
+
+        assert_eq!(
+            vec!["2"],
+            helper_get_vars(std::path::PathBuf::from("out_foo"))
+        );
+    }
+
+    #[test]
+    fn default_env_kept() {
+        let source_dir = skeleton_default_env();
+        std::env::set_current_dir(source_dir.path()).unwrap();
+
+        let csv = minimal_env_csv_file();
+        main(csv.path(), CsvToFormat::Env, true).unwrap();
+
+        let default_env =
+            std::fs::read_to_string(source_dir.path().join(SRC_ENV_DIR).join("0.env")).unwrap();
+        assert!(default_env.trim().is_empty());
+    }
+
+    #[test]
+    fn non_default_env_kept() {
+        let source_dir = skeleton_default_env();
+        std::env::set_current_dir(source_dir.path()).unwrap();
+        let env_dir = source_dir.path().join(SRC_ENV_DIR);
+
+        let sentinel_content = "hjahb12n3mb";
+
+        std::fs::write(env_dir.join("0.env"), &sentinel_content).unwrap();
+        std::fs::write(env_dir.join("1.env"), "").unwrap();
+
+        let csv = minimal_env_csv_file();
+        main(csv.path(), CsvToFormat::Env, false).unwrap();
+
+        assert_eq!(
+            sentinel_content,
+            std::fs::read_to_string(env_dir.join("0.env")).unwrap()
+        );
+        assert_eq!("", std::fs::read_to_string(env_dir.join("1.env")).unwrap());
+    }
+
+    #[test]
+    fn generate_env() {
+        let csv = csv_env_file();
+
+        let source_dir = skeleton_default_env();
+        std::env::set_current_dir(source_dir.path()).unwrap();
+        let env_dir = source_dir.path().join(SRC_ENV_DIR);
+
+        main(csv.path(), CsvToFormat::Env, false).unwrap();
+
+        let all_envs_by_fname =
+            exomat::harness::env::get_existing_environments_by_fname(&env_dir).unwrap();
+        let all_envs: Vec<Environment> = all_envs_by_fname.into_values().collect();
+
+        fn helper_environment(value_foo: &str, value_bar: &str) -> Environment {
+            Environment::from(Vec::from([
+                ("FOO".to_string(), value_foo.to_string()),
+                ("BAR".to_string(), value_bar.to_string()),
+            ]))
         }
 
-        #[test]
-        fn csv_only_header() {
-            let mut file = NamedTempFile::new().unwrap();
-            writeln!(file, "foo,bar").unwrap();
+        assert_eq!(3, all_envs.len());
+        // note: row order is preserved in filenames
+        assert_eq!(all_envs[0], helper_environment("1", "2"));
+        assert_eq!(all_envs[1], helper_environment("3", "4"));
+        assert_eq!(all_envs[2], helper_environment("17", "42"));
 
-            let err = main(file.path(), CsvToFormat::Out, false).unwrap_err();
-            assert!(matches!(err, Error::Empty(s) if s.contains("row")));
-        }
-
-        #[test]
-        fn csv_malformed() {
-            // note: may start writing files (as error occurs later), hence use tempdir
-            let tempdir = TempDir::new().unwrap();
-            std::env::set_current_dir(tempdir.path()).unwrap();
-
-            let mut file = NamedTempFile::new().unwrap();
-            writeln!(file, "foo,bar").unwrap();
-            writeln!(file, "1,2").unwrap();
-            writeln!(file, "1").unwrap();
-
-            let err = main(file.path(), CsvToFormat::Out, false).unwrap_err();
-            assert!(matches!(dbg!(err), Error::CsvError{..}));
-        }
-
-        #[test]
-        fn csv_header_empty() {
-            let mut file = NamedTempFile::new().unwrap();
-            writeln!(file, ",bar").unwrap();
-            writeln!(file, "1,3").unwrap();
-
-            let err = main(file.path(), CsvToFormat::Out, false).unwrap_err();
-            assert!(matches!(err, Error::Empty(s) if s.contains("header")));
-        }
-
-        #[test]
-        fn simple_scenario() {
-            let file = csv_file();
-
-            let tempdir = TempDir::new().unwrap();
-            std::env::set_current_dir(tempdir.path()).unwrap();
-
-            main(file.path(), CsvToFormat::Out, false).unwrap();
-
-            assert_eq!(vec!["1", "3", "17"], helper_get_vars(tempdir.path().join("out_foo")));
-            assert_eq!(vec!["2", "4", "42"], helper_get_vars(tempdir.path().join("out_bar")));
-        }
-
-        #[test]
-        fn trailing_newline_ok() {
-            let mut file = NamedTempFile::new().unwrap();
-            writeln!(file, "foo").unwrap();
-            writeln!(file, "2").unwrap();
-
-            let tempdir = TempDir::new().unwrap();
-            std::env::set_current_dir(tempdir.path()).unwrap();
-
-            main(file.path(), CsvToFormat::Out, false).unwrap();
-
-            assert_eq!(vec!["2"], helper_get_vars(std::path::PathBuf::from("out_foo")));
-        }
-
-        #[test]
-        fn default_env_kept() {
-            let source_dir = skeleton_default_env();
-            std::env::set_current_dir(source_dir.path()).unwrap();
-
-            let csv = minimal_env_csv_file();
-            main(csv.path(), CsvToFormat::Env, true).unwrap();
-
-            let default_env = std::fs::read_to_string(source_dir.path().join(SRC_ENV_DIR).join("0.env")).unwrap();
-            assert!(default_env.trim().is_empty());
-        }
-
-        #[test]
-        fn non_default_env_kept() {
-            let source_dir = skeleton_default_env();
-            std::env::set_current_dir(source_dir.path()).unwrap();
-            let env_dir = source_dir.path().join(SRC_ENV_DIR);
-
-            let sentinel_content = "hjahb12n3mb";
-
-            std::fs::write(env_dir.join("0.env"), &sentinel_content).unwrap();
-            std::fs::write(env_dir.join("1.env"), "").unwrap();
-
-            let csv = minimal_env_csv_file();
-            main(csv.path(), CsvToFormat::Env, false).unwrap();
-
-
-            assert_eq!(sentinel_content, std::fs::read_to_string(env_dir.join("0.env")).unwrap());
-            assert_eq!("", std::fs::read_to_string(env_dir.join("1.env")).unwrap());
-        }
-
-        #[test]
-        fn generate_env() {
-            let csv = csv_env_file();
-
-            let source_dir = skeleton_default_env();
-            std::env::set_current_dir(source_dir.path()).unwrap();
-            let env_dir = source_dir.path().join(SRC_ENV_DIR);
-
-            main(csv.path(), CsvToFormat::Env, false).unwrap();
-
-            let all_envs_by_fname = exomat::harness::env::get_existing_environments_by_fname(&env_dir).unwrap();
-            let all_envs: Vec<Environment> = all_envs_by_fname.into_values().collect();
-
-            fn helper_environment(value_foo: &str, value_bar: &str) -> Environment {
-                Environment::from(Vec::from([
-                    ("FOO".to_string(), value_foo.to_string()),
-                    ("BAR".to_string(), value_bar.to_string())
-                ]))
-            }
-
-            assert_eq!(3, all_envs.len());
-            // note: row order is preserved in filenames
-            assert_eq!(all_envs[0], helper_environment("1", "2"));
-            assert_eq!(all_envs[1], helper_environment("3", "4"));
-            assert_eq!(all_envs[2], helper_environment("17", "42"));
-
-            // note: by extension, default env is now destroyed (as it should be)
-        }
+        // note: by extension, default env is now destroyed (as it should be)
     }
 }
