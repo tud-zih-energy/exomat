@@ -15,6 +15,7 @@ Download a binary from the [releases page](https://github.com/tud-zih-energy/exo
 - `run`: Execute an experiment
 - `make-table`: Collect all results into a CSV file
 - `csv-helper`: Convert CSV data into `out_` files or experiment environments
+- `series`: Helper to interact with existing (e.g. interrupted) invocations of `exomat run`
 - `completion`: Generate shell completions
 
 also see `--help`
@@ -103,6 +104,22 @@ EXOMAT_REPETITION,NCPUS,exomat_run_exit_code,exomat_start_timestamp,myvar
 The internal start timestamp and exit code are also stored as `out_` files, so they
 appear in the CSV. If a column is missing from some rows, its value there is `NA`.
 An empty `out_` file will be omitted in its entirety.
+
+### Resume a Partially Failed Series
+From **inside the series directory**, interrupted runs can be resumed using:
+
+```bash
+exomat series reset-status
+exomat series resume
+```
+
+`reset-status` marks failed and unfinished runs as not started, but leaving successful runs and all output files untouched.
+Only use if your `run.sh` can safely handle files left by the previous attempt.
+`resume` then executes all not-started runs and skips runs that already succeeded.
+
+Use `exomat series status` to print the series overall status.
+
+> Use `exomat -C SERIES_DIR series ...` from outside a series dir.
 
 ## Reserved Environment Variables
 Some environment variable names are reserved by `exomat`. When running an
