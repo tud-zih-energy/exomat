@@ -1,25 +1,15 @@
+use super::util::maybe_attach_logging_to_dir;
 use crate::Result;
 use exomat::experiment::experiment_run::RunStatus;
 use exomat::experiment::table::{TableFragment, NA_STRING};
 use exomat::experiment::{ExperimentRun, ExperimentSeries, ExperimentSource};
 use exomat::harness::env::Environment;
 use exomat::helper::errors::Error;
-use exomat::helper::fs_names::{file_name_string, EXOMAT_LOG};
-use exomat::helper::logging::set_logfile;
+use exomat::helper::fs_names::file_name_string;
 
 use chrono::Local;
 use std::path::{Path, PathBuf};
-use tracing::{debug, error, info, trace};
-
-fn maybe_attach_logging_to_dir(dir: &Path) {
-    let log_path = dir.join(EXOMAT_LOG);
-    debug!("also logging to logfile {}", log_path.display());
-
-    match set_logfile(&log_path) {
-        Ok(()) => trace!("attaching logfile successful"),
-        Err(err) => error!("could not start logging to {}: {err}", log_path.display()),
-    }
-}
+use tracing::{debug, error, info};
 
 pub fn main(
     experiment: PathBuf,

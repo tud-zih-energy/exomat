@@ -10,6 +10,7 @@ pub mod bin {
     pub mod run;
     pub mod series;
     pub mod skeleton;
+    pub mod util;
 }
 
 // fixtures are not exported by exomat, hence they are re-imported here

@@ -1,3 +1,4 @@
+use super::util::maybe_attach_logging_to_dir;
 use crate::bin::cli_structure::SeriesCommand;
 use exomat::experiment::experiment_run::RunStatus;
 use exomat::experiment::ExperimentSeries;
@@ -24,6 +25,8 @@ pub fn main(subcommand: SeriesCommand) -> Result<()> {
 }
 
 fn main_resume(series: ExperimentSeries, failfast: bool) -> Result<()> {
+    maybe_attach_logging_to_dir(series.location());
+
     info!(
         "resuming series {} from status {}",
         series.series_name(),
@@ -86,7 +89,9 @@ mod tests {
 
     use exomat::experiment::ExperimentSource;
     use exomat::experiment::SeriesStatus;
-    use exomat::helper::fs_names::{RUN_OUT_EXOMAT_RUN_EXIT_CODE, RUN_OUT_EXOMAT_START_TIMESTAMP};
+    use exomat::helper::fs_names::{
+        EXOMAT_LOG, RUN_OUT_EXOMAT_RUN_EXIT_CODE, RUN_OUT_EXOMAT_START_TIMESTAMP,
+    };
 
     #[rstest]
     fn resume_executes_not_started_runs() {
@@ -102,6 +107,7 @@ mod tests {
         main_resume(series.clone(), true).unwrap();
 
         assert!(series.series_status().unwrap().all_success());
+        assert!(series.location().join(EXOMAT_LOG).is_file());
     }
 
     #[rstest]
