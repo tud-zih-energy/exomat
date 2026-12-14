@@ -200,9 +200,8 @@ impl ExperimentSeries {
 
             if run_status != RunStatus::Success {
                 error!(
-                    "run {} did not finish successfully, but with: {:?}; perhaps review log?",
+                    "run {} did not finish successfully, but with: {run_status}; perhaps review log?",
                     run.run_name(),
-                    run_status
                 );
                 if failfast {
                     debug!("failfast is set, arborting series");

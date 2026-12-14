@@ -12,7 +12,7 @@ use crate::helper::{
 use derive_more::Display;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tracing::{debug, error, trace, warn};
+use tracing::{debug, trace, warn};
 
 /// Describes the current state of an Experiment Run
 #[derive(Clone, Debug, PartialEq, Display)]
@@ -233,9 +233,11 @@ impl ExperimentRun {
 
         let exit_status = run_output.status;
         let run_name = self.run_name();
+        // note: this is not an error log message. The context has to decide whether to log an error
+        // message.
         match run_output.status.success() {
             true => debug!("{run_name} finished successfully with {exit_status}"),
-            false => error!("{run_name} finished with non-zero {exit_status}"),
+            false => debug!("{run_name} finished with non-zero {exit_status}"),
         };
         self.status()
     }
