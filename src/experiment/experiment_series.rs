@@ -26,10 +26,13 @@ impl ExperimentSeries {
     /// Errors if `series_dst` already exists.
     ///
     /// Adds the repetition number to each run environment.
+    ///
+    /// Copies source if copy_source is set. (Recommended by default)
     pub fn create(
         source: &ExperimentSource,
         series_dst: PathBuf,
         repetitions: u32,
+        copy_source: bool,
     ) -> Result<Self> {
         if 0 == repetitions {
             return Err(Error::HarnessCreateError {
@@ -77,14 +80,18 @@ impl ExperimentSeries {
             }
         }
 
-        trace!("copying source");
-        let series_cp = series_dst.join(SERIES_SRC_DIR);
-        std::fs::create_dir(&series_cp)?;
-        crate::helper::cp_recursive_content(source.location(), &series_cp)?;
+        if copy_source {
+            trace!("copying source");
+            let series_cp = series_dst.join(SERIES_SRC_DIR);
+            std::fs::create_dir(&series_cp)?;
+            crate::helper::cp_recursive_content(source.location(), &series_cp)?;
 
-        trace!("adjusting markers for source copy");
-        std::fs::remove_file(series_cp.join(MARKER_SRC))?;
-        let _ = create_harness_file(&series_cp.join(MARKER_SRC_CP))?;
+            trace!("adjusting markers for source copy");
+            std::fs::remove_file(series_cp.join(MARKER_SRC))?;
+            let _ = create_harness_file(&series_cp.join(MARKER_SRC_CP))?;
+        } else {
+            debug!("skipping source copy");
+        }
 
         debug!(
             "created series in {}, adding marker file",
@@ -281,10 +288,11 @@ false",
         );
 
         let series_dst = tempdir.path().join("series");
-        let series = ExperimentSeries::create(&source, series_dst, 1).unwrap();
+        let series = ExperimentSeries::create(&source, series_dst, 1, true).unwrap();
 
         let series_fails_dst = tempdir.path().join("series_fails");
-        let series_fails = ExperimentSeries::create(&source_fails, series_fails_dst, 5).unwrap();
+        let series_fails =
+            ExperimentSeries::create(&source_fails, series_fails_dst, 5, true).unwrap();
 
         SeriesWithHandles {
             tempdir,
@@ -310,7 +318,8 @@ false",
 
         let series_dst = series_with_handles.tempdir.path().join("new_series");
         let series =
-            ExperimentSeries::create(&series_with_handles.source, series_dst.clone(), 1).unwrap();
+            ExperimentSeries::create(&series_with_handles.source, series_dst.clone(), 1, true)
+                .unwrap();
 
         assert_eq!(*series.location(), series_dst);
 
@@ -338,18 +347,35 @@ false",
     }
 
     #[rstest]
+    fn create_without_source_copy(
+        series_with_handles: SeriesWithHandles,
+        #[values(true, false)] copy_source: bool,
+    ) {
+        let series_dst = series_with_handles.tempdir.path().join("new_series");
+        let series =
+            ExperimentSeries::create(&series_with_handles.source, series_dst, 1, copy_source)
+                .unwrap();
+
+        assert_eq!(copy_source, series.location().join(SERIES_SRC_DIR).exists());
+        assert_eq!(2, series.runs().unwrap().len());
+    }
+
+    #[rstest]
     fn create_already_exists(series_with_handles: SeriesWithHandles) {
         let existing_dir = series_with_handles.tempdir.path().join("hdhjasd");
         std::fs::create_dir(&existing_dir).unwrap();
 
-        assert!(ExperimentSeries::create(&series_with_handles.source, existing_dir, 1).is_err());
+        assert!(
+            ExperimentSeries::create(&series_with_handles.source, existing_dir, 1, true).is_err()
+        );
     }
 
     #[rstest]
     fn zero_repetitions(series_with_handles: SeriesWithHandles) {
         let series_dst = series_with_handles.tempdir.path().join("new_series");
         assert!(
-            ExperimentSeries::create(&series_with_handles.source, series_dst.clone(), 0).is_err()
+            ExperimentSeries::create(&series_with_handles.source, series_dst.clone(), 0, true)
+                .is_err()
         );
     }
 
@@ -360,7 +386,8 @@ false",
     ) {
         let series_dst = series_with_handles.tempdir.path().join("new_series");
         let series =
-            ExperimentSeries::create(&series_with_handles.source, series_dst, repetitions).unwrap();
+            ExperimentSeries::create(&series_with_handles.source, series_dst, repetitions, true)
+                .unwrap();
 
         assert_eq!(2 * repetitions as usize, series.runs().unwrap().len());
     }
@@ -372,7 +399,8 @@ false",
     ) {
         let series_dst = series_with_handles.tempdir.path().join("new_series");
         let series =
-            ExperimentSeries::create(&series_with_handles.source, series_dst, repetitions).unwrap();
+            ExperimentSeries::create(&series_with_handles.source, series_dst, repetitions, true)
+                .unwrap();
 
         let mut all_repetition_env_vals = Vec::new();
         for run in series.runs().unwrap() {

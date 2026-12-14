@@ -86,6 +86,9 @@ $ ls loadavg-2025-02-31-13-33-37/runs
 run_0_rep0 run_0_rep1 run_0_rep2 run_1_rep0 [...]
 ```
 
+By default, the experiment source is copied to `.src/` in the series directory.
+Pass `--no-copy-source` to `exomat run` to skip this copy.
+
 ### Collect Results
 If the `run.sh` creates a file `out_myvar`, its content can be extracted with `exomat make-table`.
 Variables configured via `exomat env` will automatically be included.

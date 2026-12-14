@@ -56,9 +56,17 @@ fn run_main(args: Cli) -> Result<()> {
             trial,
             output,
             repetitions,
+            no_copy_source,
             ff,
             no_ff,
-        } => bin::run::main(experiment, trial, output, repetitions, ff || !no_ff),
+        } => bin::run::main(
+            experiment,
+            trial,
+            output,
+            repetitions,
+            no_copy_source,
+            ff || !no_ff,
+        ),
         Commands::Skeleton { experiment } => bin::skeleton::main(&experiment),
         Commands::Env {
             add,

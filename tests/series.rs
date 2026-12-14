@@ -6,7 +6,8 @@ use exomat::helper::fs_names::{RUN_OUT_EXOMAT_RUN_EXIT_CODE, RUN_OUT_EXOMAT_STAR
 fn status_prints_run_counts() {
     let workspace = tempfile::tempdir().unwrap();
     let source = ExperimentSource::create_skeleton(workspace.path().join("source")).unwrap();
-    let series = ExperimentSeries::create(&source, workspace.path().join("series"), 4).unwrap();
+    let series =
+        ExperimentSeries::create(&source, workspace.path().join("series"), 4, true).unwrap();
     let runs = series.runs().unwrap();
 
     std::fs::write(runs[1].location().join(RUN_OUT_EXOMAT_START_TIMESTAMP), "0").unwrap();

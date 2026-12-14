@@ -154,6 +154,10 @@ pub enum Commands {
         #[arg(short = 'r', long, default_value_t = 1)]
         repetitions: u32,
 
+        /// Skip copying the experiment source into the series directory.
+        #[arg(long, default_value_t = false)]
+        no_copy_source: bool,
+
         /// Stop the experiment after the first failed run (default).
         #[arg(long, conflicts_with = "no_ff")]
         ff: bool,
