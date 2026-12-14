@@ -94,6 +94,7 @@ fn main_trial(experiment_source: ExperimentSource) -> Result<()> {
 
     debug!("checking status");
     let status = trial_run.status()?;
+    // note: error is logged below anyways, hence no need to explictly log here
     info!("finished, status is: {status}");
 
     // print output summary
