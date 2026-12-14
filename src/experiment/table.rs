@@ -367,7 +367,8 @@ mod tests {
         environment(&[("FOO", "foo")])
             .to_file(&source.envs_dir().join("0.env"))
             .unwrap();
-        let series = ExperimentSeries::create(&source, tempdir.path().join("series"), 2).unwrap();
+        let series =
+            ExperimentSeries::create(&source, tempdir.path().join("series"), 2, true).unwrap();
         for run in series.runs().unwrap() {
             std::fs::write(run.location().join("out_value"), "output").unwrap();
         }

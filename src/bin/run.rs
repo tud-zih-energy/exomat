@@ -16,6 +16,7 @@ pub fn main(
     trial: bool,
     output: Option<PathBuf>,
     repetitions: u32,
+    no_copy_source: bool,
     failfast: bool,
 ) -> Result<()> {
     debug!("loading experiment source");
@@ -23,7 +24,7 @@ pub fn main(
 
     match trial {
         true => main_trial(source),
-        false => main_series_all(source, output, repetitions, failfast),
+        false => main_series_all(source, output, repetitions, no_copy_source, failfast),
     }
 }
 
@@ -31,6 +32,7 @@ fn main_series_all(
     experiment_source: ExperimentSource,
     output: Option<PathBuf>,
     repetitions: u32,
+    no_copy_source: bool,
     failfast: bool,
 ) -> Result<()> {
     let output = match output {
@@ -38,7 +40,8 @@ fn main_series_all(
         None => generate_series_filepath(experiment_source.location())?,
     };
     debug!("generating series");
-    let series = ExperimentSeries::create(&experiment_source, output, repetitions)?;
+    let series =
+        ExperimentSeries::create(&experiment_source, output, repetitions, !no_copy_source)?;
 
     maybe_attach_logging_to_dir(series.location());
 
@@ -169,7 +172,15 @@ mod tests {
             .map(|entry| entry.unwrap().path())
             .collect();
 
-        main(src_skeleton.path().join("source"), true, None, 1, true).unwrap();
+        main(
+            src_skeleton.path().join("source"),
+            true,
+            None,
+            1,
+            false,
+            true,
+        )
+        .unwrap();
 
         let output_dir = std::fs::read_dir(std::env::temp_dir())
             .unwrap()
@@ -201,6 +212,7 @@ mod tests {
             false,
             Some(output.clone()),
             repetitions,
+            false,
             true,
         )
         .unwrap();
@@ -225,6 +237,7 @@ mod tests {
             false,
             Some(output.clone()),
             1,
+            false,
             failfast,
         )
         .is_err());
@@ -235,6 +248,32 @@ mod tests {
             .unwrap();
         assert_eq!(status.failed, if failfast { 1 } else { 2 });
         assert_eq!(status.not_started, if failfast { 1 } else { 0 });
+    }
+
+    #[rstest]
+    fn no_copy_source(src_skeleton: TempDir, #[values(true, false)] do_copy_source: bool) {
+        let output = src_skeleton.path().join("output");
+        main(
+            src_skeleton.path().join("source"),
+            false,
+            Some(output.clone()),
+            1,
+            !do_copy_source,
+            true,
+        )
+        .unwrap();
+
+        assert_eq!(
+            do_copy_source,
+            output
+                .join(exomat::helper::fs_names::SERIES_SRC_DIR)
+                .exists()
+        );
+        assert!(ExperimentSeries::parse(&output)
+            .unwrap()
+            .series_status()
+            .unwrap()
+            .all_success());
     }
 
     #[rstest]

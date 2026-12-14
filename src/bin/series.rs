@@ -102,7 +102,8 @@ mod tests {
     fn resume_executes_not_started_runs() {
         let workspace = tempfile::tempdir().unwrap();
         let source = ExperimentSource::create_skeleton(workspace.path().join("source")).unwrap();
-        let series = ExperimentSeries::create(&source, workspace.path().join("series"), 2).unwrap();
+        let series =
+            ExperimentSeries::create(&source, workspace.path().join("series"), 2, true).unwrap();
         let runs = series.runs().unwrap();
 
         runs[0].execute().unwrap();
@@ -119,7 +120,8 @@ mod tests {
     fn reset_status_resets_failed_run() {
         let workspace = tempfile::tempdir().unwrap();
         let source = ExperimentSource::create_skeleton(workspace.path().join("source")).unwrap();
-        let series = ExperimentSeries::create(&source, workspace.path().join("series"), 4).unwrap();
+        let series =
+            ExperimentSeries::create(&source, workspace.path().join("series"), 4, true).unwrap();
         let runs = series.runs().unwrap();
 
         std::fs::write(runs[0].location().join(RUN_OUT_EXOMAT_START_TIMESTAMP), "0").unwrap();

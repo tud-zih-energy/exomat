@@ -72,6 +72,7 @@ Running an experiment produces an experiment series directory.
 Its default name is `[experiment]-YYYY-MM-DD-HH-MM-SS`; `exomat run --output` can select another name.
 
 The `.src/` directory is a backup copy of the experiment source.
+It can be omitted with `exomat run --no-copy-source`.
 Its `.exomat_source` marker is replaced by `.exomat_source_copy`, preventing the backup from accidentally being passed to `exomat run` as a source.
 It is hidden to discourage modification, but remains writable so the series can be removed normally.
 Runs are created from the original source, not from this backup.
