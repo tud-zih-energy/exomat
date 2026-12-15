@@ -124,7 +124,10 @@ fn main_trial(experiment_source: ExperimentSource) -> Result<()> {
         RunStatus::Success => Ok(()),
         status => Err(Error::HarnessRunError {
             experiment: trial_run.run_name().to_string(),
-            err: format!("trial run failed: {status}"),
+            err: format!(
+                "trial run at {} failed: {status}",
+                trial_run.location().display()
+            ),
         }),
     }
 }
