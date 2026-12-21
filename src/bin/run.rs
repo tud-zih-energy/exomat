@@ -42,6 +42,7 @@ fn main_series_all(
     debug!("generating series");
     let series =
         ExperimentSeries::create(&experiment_source, output, repetitions, !no_copy_source)?;
+    let series_full_location = series.location().canonicalize()?;
 
     maybe_attach_logging_to_dir(series.location());
 
@@ -50,7 +51,10 @@ fn main_series_all(
 
     debug!("execution done, checking status");
     let status = series.series_status()?;
-    debug!("series status is: {status}");
+    info!(
+        "finished executing series at {} with overall status {status}",
+        series_full_location.display()
+    );
 
     match status.all_success() {
         true => Ok(()),
