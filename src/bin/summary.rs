@@ -103,24 +103,13 @@ mod tests {
     }
 
     #[rstest]
-    fn summary_e2e(src_skeleton: TempDir) {
+    fn summary_e2e(
+        src_skeleton: TempDir,
+        #[values(None, Some(None), Some(Some(0)), Some(Some(42)))] sec: Option<Option<u64>>,
+        #[values(None, Some(None), Some(Some(0)), Some(Some(42)))] rep: Option<Option<u64>>,
+    ) {
         std::env::set_current_dir(&src_skeleton.path()).unwrap();
 
-        assert!(main(None, None).is_ok());
-        assert!(main(Some(Some(0)), Some(Some(0))).is_ok());
-
-        assert!(main(Some(None), None).is_ok());
-        assert!(main(Some(Some(0)), None).is_ok());
-        assert!(main(Some(Some(1)), None).is_ok());
-
-        assert!(main(None, Some(None)).is_ok());
-        assert!(main(Some(None), Some(None)).is_ok());
-        assert!(main(Some(Some(0)), Some(None)).is_ok());
-        assert!(main(Some(Some(1)), Some(None)).is_ok());
-
-        assert!(main(None, Some(Some(5))).is_ok());
-        assert!(main(Some(None), Some(Some(1))).is_ok());
-        assert!(main(Some(Some(0)), Some(Some(74))).is_ok());
-        assert!(main(Some(Some(12)), Some(Some(0))).is_ok());
+        assert!(main(sec, rep).is_ok());
     }
 }
