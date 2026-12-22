@@ -1,5 +1,4 @@
 # Use default names for directories in CLI interface
-
 ## Context and Problem Statement
 exomat is a toolsuite.
 The various tools of this suite either (a) create or (b) modify an existing directory.
@@ -13,7 +12,6 @@ In some situations the directory to be created/modified can be inferred, while i
 - Avoid fixed directory names, as this turns the generated dirs into a monolith -- which is against the UNIX (-esque) philosophy that exomat follows.
 
 ## Considered Options
-
 - Context-aware: Infer dir where possible from current directory, otherwise demand explicit argument
 - Always state dir: Always expect a dir on cmdline, even where it could be inferred
 - Use default dir names: Every command must accept a dir, but uses a default dir name.
@@ -21,12 +19,9 @@ In some situations the directory to be created/modified can be inferred, while i
 - Enforce strict dir structure: Make a monolithic dir structure, such that relation
 
 ## Decision Outcome
-
-TODO
-Chosen option: "{title of option 1}", because {justification. e.g., only option, which meets k.o. criterion decision driver | which resolves force {force} | … | comes out best (see below)}.
+Chosen option *Use default dir names* as it keeps the CLI usage small, is consistent, and in line with the original Unix(-esque) philosphy of exomat.
 
 ## Pros and Cons of the Options
-
 The following table summarizes core arguments:
 
 | Option                       | Consistent CLI usage | short CLI commands | exomat dirs lightweight | keeps exomat dirs tidy | structure of multiple dirs is... |
@@ -85,9 +80,9 @@ Maybe even add symlink to latest run by `exomat run`, such that `exomat make-tab
 Remark: Depending on example use-cases we may ditch the current functionality of recognizing a series/run/source even when inside a child dir (i.e. `cd mysrc/template && exomat env` used to work, but maybe won't)
 
 - Pro: consistent CLI usage
-- Pro: would create consistent
+- Pro: would create consistent directory structures by default
 - Pro: directories themselves are still lightweight
-- Con: encourages a one-size-fits-all model, without enforcing it; may lead to unhappy users
+- Con: encourages a one-size-fits-all model, without enforcing it; may lead to users expecting (but not getting) a consistent structure
 
 ### Do not copy series dir
 The core problem with `exomat run` not using the PWD is, that there is a backup copy of the entire source dir in the series dir.
