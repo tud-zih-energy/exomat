@@ -123,7 +123,7 @@ impl std::fmt::Display for ExperimentSource {
         fn duration_to_string(duration: std::time::SystemTime) -> String {
             let dt_now_local: DateTime<Local> = duration.into();
 
-            let format = "%d-%m-%Y %H:%M:%S";
+            let format = "%a, %d %b %Y %H:%M:%S";
             dt_now_local.format(format).to_string()
         }
 

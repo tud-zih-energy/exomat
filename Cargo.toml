@@ -47,6 +47,7 @@ tracing-indicatif = "0.3.14"
 pathdiff = "0.2.3"
 derive_more = { version = "2.1.1", features = ["sum", "add", "display"] }
 uuid = { version = "1.29.3", features = ["v4"] }
+humantime = "2.4.0"
 
 [build-dependencies]
 clap =  { version = "4.5.16", features = ["derive"] }

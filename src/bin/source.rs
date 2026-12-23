@@ -2,11 +2,11 @@
 
 use crate::bin::cli_structure::SourceCommand;
 use exomat::experiment::ExperimentSource;
-use exomat::helper::errors::{Error, Result};
+use exomat::helper::errors::Result;
 
 use chrono::Local;
+use humantime::format_duration;
 use log::{debug, trace};
-use std::time::Duration;
 
 pub fn main(subcommand: SourceCommand) -> Result<()> {
     trace!("Parsing experiment Source...");
@@ -37,29 +37,19 @@ pub fn source_summary(
     let exp_name = source.name().unwrap();
     let env_count = source.envs()?.len() as u64;
 
-    println!("[{exp_name}] estimated runtime");
-    for duration in estimate_s {
-        debug!("calculating estimation for {env_count} environment(s), {duration}s per run and {estimate_rep} repetitions");
-        let estimation =
-            chrono::Duration::from_std(Duration::from_secs(env_count * duration * estimate_rep))
-                .map_err(|e| Error::SummaryError {
-                    experiment: exp_name.clone(),
-                    err: e.to_string(),
-                })?;
+    println!("[{exp_name}] estimated runtime for {estimate_rep} run(s)");
+    for seconds in estimate_s {
+        debug!("calculating estimation for {env_count} environment(s), {seconds}s per run and {estimate_rep} repetitions");
+        let estimation = std::time::Duration::from_secs(env_count * seconds * estimate_rep);
 
         debug!("calculating ETA");
         let eta = Local::now() + estimation;
+        let duration = format_duration(estimation);
 
         // print estimation
-        println!(
-            "{}s/run: {:02}:{:02}:{:02} (done {})",
-            duration,
-            estimation.num_hours(),
-            estimation.num_minutes() % 60,
-            estimation.num_seconds() % 60,
-            eta.format("%H:%M")
-        );
+        println!("{seconds}s/run: {duration} (done {})", eta.format("%H:%M"));
     }
+
     Ok(())
 }
 
