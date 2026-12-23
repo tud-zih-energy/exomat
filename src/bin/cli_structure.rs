@@ -239,21 +239,13 @@ pub enum Commands {
         subcommand: SeriesCommand,
     },
 
-    /// Information about an experiment Source.
-    Summary {
-        /// Print an estimated run time for the entire experiment Source.
-        ///
-        /// Provide your own estimation for how long one run takes.
-        /// If you don't, a small selection of possibilities will be printed.
-        #[arg(short = 'e', long, value_name = "SECONDS")]
-        estimated_per_run: Option<Option<u64>>,
-
-        /// Print an estimated run time for the entire experiment Source.
-        ///
-        /// Provide how many repetitions per run your expect.
-        /// If you don't, the default (1) will be used.
-        #[arg(short = 'r', long, value_name = "COUNT")]
-        estimated_repetitions: Option<Option<u64>>,
+    /// Commands to interact with an existing source spawned by exomat skeleton
+    ///
+    /// Finds source based on current pwd.
+    /// Use -C option to select a different source.
+    Source {
+        #[clap(subcommand)]
+        subcommand: SourceCommand,
     },
 
     /// Generate exomat autocompletions
@@ -294,4 +286,24 @@ pub enum SeriesCommand {
 
     /// Print series status
     Status,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SourceCommand {
+    /// Information about an experiment Source.
+    Summary {
+        /// Print an estimated run time for the entire experiment Source.
+        ///
+        /// Provide your own estimation for how long one run takes.
+        /// If you don't, a small selection of possibilities will be printed.
+        #[arg(short = 'e', long, value_name = "SECONDS", default_value = None)]
+        estimated_per_run: Option<Option<u64>>,
+
+        /// Print an estimated run time for the entire experiment Source.
+        ///
+        /// Provide how many repetitions per run your expect.
+        /// If you don't, the default will be used.
+        #[arg(short = 'r', long, value_name = "COUNT", default_value = "1")]
+        estimated_repetitions: Option<Option<u64>>,
+    },
 }

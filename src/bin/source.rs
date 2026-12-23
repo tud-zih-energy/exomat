@@ -1,5 +1,6 @@
 //! harness summary subcommand
 
+use crate::bin::cli_structure::SourceCommand;
 use exomat::experiment::ExperimentSource;
 use exomat::helper::errors::{Error, Result};
 
@@ -7,8 +8,19 @@ use chrono::Local;
 use log::{debug, trace};
 use std::time::Duration;
 
-/// entrypoint for summary binary
-///
+pub fn main(subcommand: SourceCommand) -> Result<()> {
+    trace!("Parsing experiment Source...");
+    let source = ExperimentSource::parse(&std::env::current_dir()?)?;
+    println!("{source}");
+
+    match subcommand {
+        SourceCommand::Summary {
+            estimated_per_run,
+            estimated_repetitions,
+        } => source_summary(&source, estimated_per_run, estimated_repetitions),
+    }
+}
+
 /// Summarizes the Experiment Source at `source`.
 ///
 /// ## Parameters
@@ -26,13 +38,13 @@ use std::time::Duration;
 /// - returns an `EnvError` if $PWD cannot be parsed by ExperimentSource
 /// - returns a `SummaryError` if the estimated runtime could not be calculated
 /// - panics if the name of the Experiment could not be read from `source`
-pub fn main(estimate_s: Option<Option<u64>>, estimate_rep: Option<Option<u64>>) -> Result<()> {
-    trace!("Parsing experiment Source...");
-    let source = ExperimentSource::parse(&std::env::current_dir()?)?;
-    let exp_name = source.name().unwrap();
-
+pub fn source_summary(
+    source: &ExperimentSource,
+    estimate_s: Option<Option<u64>>,
+    estimate_rep: Option<Option<u64>>,
+) -> Result<()> {
     // print summary, no matter the other options
-    println!("{source}");
+    let exp_name = source.name().unwrap();
 
     // calculate estimation if one estimated value is given
     if estimate_rep.is_some() || estimate_s.is_some() {
@@ -95,11 +107,11 @@ mod tests {
     }
 
     #[rstest]
-    fn summary_no_source() {
-        let tmpdir = TempDir::new().unwrap();
-        let tmpdir = tmpdir.path().to_path_buf();
-        std::env::set_current_dir(&tmpdir).unwrap();
-        assert!(main(None, None).is_err())
+    fn summary_no_source(src_skeleton: TempDir) {
+        std::env::set_current_dir(&src_skeleton.path()).unwrap();
+        let source = ExperimentSource::parse(src_skeleton.path()).unwrap();
+
+        assert!(source_summary(&source, None, None).is_err())
     }
 
     #[rstest]
@@ -109,7 +121,8 @@ mod tests {
         #[values(None, Some(None), Some(Some(0)), Some(Some(42)))] rep: Option<Option<u64>>,
     ) {
         std::env::set_current_dir(&src_skeleton.path()).unwrap();
+        let source = ExperimentSource::parse(src_skeleton.path()).unwrap();
 
-        assert!(main(sec, rep).is_ok());
+        assert!(source_summary(&source, sec, rep).is_ok());
     }
 }

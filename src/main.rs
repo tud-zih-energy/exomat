@@ -10,7 +10,7 @@ pub mod bin {
     pub mod run;
     pub mod series;
     pub mod skeleton;
-    pub mod summary;
+    pub mod source;
     pub mod util;
 }
 
@@ -76,10 +76,7 @@ fn run_main(args: Cli) -> Result<()> {
         } => exomat::harness::env::main(add, append, remove),
         Commands::MakeTable { output } => bin::make_table::main(output),
         Commands::Series { subcommand } => bin::series::main(subcommand),
-        Commands::Summary {
-            estimated_per_run,
-            estimated_repetitions,
-        } => bin::summary::main(estimated_per_run, estimated_repetitions),
+        Commands::Source { subcommand } => bin::source::main(subcommand),
         Commands::Completion { shell } => bin::completion::main(shell),
         Commands::CsvHelper {
             format,
