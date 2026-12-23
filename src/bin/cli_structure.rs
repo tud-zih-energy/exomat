@@ -295,15 +295,16 @@ pub enum SourceCommand {
         /// Print an estimated run time for the entire experiment Source.
         ///
         /// Provide your own estimation for how long one run takes.
+        ///
+        /// If you provide a list, each one will be used to calculate the run time.
         /// If you don't, a small selection of possibilities will be printed.
-        #[arg(short = 'e', long, value_name = "SECONDS", default_value = None)]
-        estimated_per_run: Option<Option<u64>>,
+        #[arg(short = 'e', long, value_name = "SECONDS", default_values_t = [1, 10, 60], value_delimiter = ' ', num_args = 1..)]
+        estimated_per_run: Vec<u64>,
 
         /// Print an estimated run time for the entire experiment Source.
         ///
         /// Provide how many repetitions per run your expect.
-        /// If you don't, the default will be used.
-        #[arg(short = 'r', long, value_name = "COUNT", default_value = "1")]
-        estimated_repetitions: Option<Option<u64>>,
+        #[arg(short = 'r', long, value_name = "COUNT", default_value_t = 1)]
+        estimated_repetitions: u64,
     },
 }
