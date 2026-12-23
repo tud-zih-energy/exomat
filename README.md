@@ -147,5 +147,9 @@ Stdout and stderr from `run.sh` are forwarded as debug log messages, so use `-v`
 ## Contributing
 Install pre-commit hooks with `pre-commit install`.
 
+Run tests using `cargo nextest run`.
+
+> Vanilla `cargo test` is **not supported*.
+
 ## License
 `exomat` is available under GPLv3+ (GPL-3.0-or-later).
