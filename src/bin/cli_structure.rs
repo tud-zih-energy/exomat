@@ -239,6 +239,15 @@ pub enum Commands {
         subcommand: SeriesCommand,
     },
 
+    /// Commands to interact with an existing source spawned by exomat skeleton
+    ///
+    /// Finds source based on current pwd.
+    /// Use -C option to select a different source.
+    Source {
+        #[clap(subcommand)]
+        subcommand: SourceCommand,
+    },
+
     /// Generate exomat autocompletions
     ///
     /// Autocompletion will be printed to stdout. Example usage for bash:
@@ -277,4 +286,25 @@ pub enum SeriesCommand {
 
     /// Print series status
     Status,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum SourceCommand {
+    /// Information about an experiment Source.
+    Summary {
+        /// Print an estimated run time for the entire experiment Source.
+        ///
+        /// Provide your own estimation for how long one run takes.
+        ///
+        /// If you provide a list, each one will be used to calculate the run time.
+        /// If you don't, a small selection of possibilities will be printed.
+        #[arg(short = 'e', long, value_name = "SECONDS", default_values_t = [1, 10, 60], value_delimiter = ' ', num_args = 1..)]
+        estimated_per_run: Vec<u64>,
+
+        /// Print an estimated run time for the entire experiment Source.
+        ///
+        /// Provide how many repetitions per run your expect.
+        #[arg(short = 'r', long, value_name = "COUNT", default_value_t = 1)]
+        estimated_repetitions: u64,
+    },
 }
